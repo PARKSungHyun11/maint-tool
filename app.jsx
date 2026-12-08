@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { timeCalcReducer, timeCalcInitial, formatDuration } from "./lib/core.js";
 import TimeCalculator from "./src/time-calculator.jsx";
 import React, { useState, useEffect, useMemo, useReducer, useRef } from "react";
@@ -6,15 +6,11 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Keyboard } from "@capacitor/keyboard";
 import {
-  ArrowDown, ArrowsDownUp, Calculator, CalendarBlank, CaretDown, CaretLeft, CaretRight, Check,
-  ClipboardText, Clock, Copy, Drop,
-  EnvelopeSimple, FloppyDisk, Lifebuoy,
-  ShieldCheck, Trash, X,
+  ArrowDown, ArrowsDownUp, Calculator, CalendarBlank, CaretDown, CaretLeft, CaretRight,
+  ClipboardText, Clock, Drop,
+  EnvelopeSimple, Lifebuoy,
+  ShieldCheck, X,
 } from "@phosphor-icons/react";
-import {
-  composeFullLog, emptyFlightLogDraft, formatDraftTimestamp,
-  normalizeFlightLogCase, toFlightLogUppercase,
-} from "./src/flight-log.js";
 import {
   localStore,
   readOnboardingStateSync,
@@ -1208,91 +1204,6 @@ function AcTimeTab({mode,onModeChange,active=true}) {
   );
 }
 
-function FlightLogTab() {
-  const [drafts,setDrafts]=useState([]);
-  const [draft,setDraft]=useState(emptyFlightLogDraft);
-  const [historyOpen,setHistoryOpen]=useState(false);
-  const [keyboardVisible,setKeyboardVisible]=useState(false);
-  const [notice,setNotice]=useState("");
-  const generatedLog=useMemo(()=>composeFullLog({...draft,fullLogOverride:""}),[draft.ecamMsg,draft.faultCode,draft.action,draft.refManual]);
-  const resultText=draft.fullLogOverride!==""?draft.fullLogOverride:generatedLog;
-  const fullLog=toFlightLogUppercase(resultText.trim());
-
-  useEffect(()=>{ let mounted=true; (async()=>{
-    let [savedDrafts,savedCurrent]=await Promise.all([localStore.drafts.get(),localStore.currentDraft.get()]);
-    savedDrafts=(savedDrafts||[]).map(normalizeFlightLogCase);
-    savedCurrent=normalizeFlightLogCase(savedCurrent);
-    if(!mounted)return;
-    setDrafts(savedDrafts);
-    setDraft(savedCurrent||savedDrafts[0]||emptyFlightLogDraft());
-  })(); return()=>{mounted=false;}; },[]);
-
-  useEffect(()=>{ const timer=setTimeout(()=>localStore.currentDraft.set(draft),220); return()=>clearTimeout(timer); },[draft]);
-
-  const update=(key,value)=>setDraft(current=>({...current,[key]:toFlightLogUppercase(value),updatedAt:new Date().toISOString(),syncStatus:"local"}));
-  const clearExampleOnFocus=(key,example)=>setDraft(current=>{
-    if(toFlightLogUppercase(current[key]||"").trim()!==toFlightLogUppercase(example).trim())return current;
-    return {...current,[key]:"",updatedAt:new Date().toISOString(),syncStatus:"local"};
-  });
-  const saveDraft=async()=>{
-    const item={...draft,fullLog,updatedAt:new Date().toISOString()};
-    const next=[item,...drafts.filter(saved=>saved.id!==item.id)].slice(0,250);
-    setDrafts(next);
-    setDraft(item);
-    await Promise.all([localStore.drafts.set(next),localStore.currentDraft.set(item)]);
-    setNotice("Saved on this device");
-  };
-  const clearDraft=async()=>{
-    const next=emptyFlightLogDraft();
-    setDraft(next);
-    await localStore.currentDraft.set(next);
-    setNotice("All fields cleared");
-  };
-  const removeDraft=async(id)=>{const next=drafts.filter(item=>item.id!==id);setDrafts(next);await localStore.drafts.set(next);if(draft.id===id)setDraft(next[0]||emptyFlightLogDraft());};
-  const copyLog=async()=>{if(!fullLog)return;await navigator.clipboard.writeText(fullLog);setNotice("Result copied");};
-
-  const handleBackgroundPointerDown=(event)=>{
-    if(event.target.closest("input, textarea, select, button, a, [contenteditable='true']"))return;
-    dismissKeyboard();
-    setKeyboardVisible(false);
-  };
-
-  return <div
-    className="flight-log-tab"
-    onPointerDown={handleBackgroundPointerDown}
-    onFocusCapture={event=>{if(event.target.matches("input, textarea"))setKeyboardVisible(true);}}
-    onBlurCapture={()=>window.setTimeout(()=>{if(!document.activeElement?.matches?.("input, textarea"))setKeyboardVisible(false);},80)}
-  >
-    <div className="flight-log-title-card"><strong>LOG</strong><button className="flight-log-history-toggle" onClick={()=>setHistoryOpen(value=>!value)} aria-expanded={historyOpen} aria-label="Open log history" title="History"><LogHistoryIcon size={21}/></button></div>
-
-    {historyOpen&&<section className="flight-log-history">
-      <div className="flight-log-subhead"><strong>RECENT LOGS</strong><span>{drafts.length} saved</span></div>
-      <div className="flight-log-history-list">{drafts.slice(0,8).map(item=><div className="flight-log-history-row" key={item.id}><button onClick={()=>{setDraft(normalizeFlightLogCase(item));setHistoryOpen(false);}}><ClipboardText size={19}/><span><strong>{item.ecamMsg||"UNTITLED FLIGHT LOG"}</strong><small>{formatDraftTimestamp(item.updatedAt)}</small></span></button><button className="danger" onClick={()=>removeDraft(item.id)} aria-label="Delete saved log"><Trash size={17}/></button></div>)}{!drafts.length&&<div className="empty-drafts">Saved logs will appear here.</div>}</div>
-    </section>}
-
-    <div className="flight-log-fields-grid">
-      <FieldEditor label="ECAM MSG" value={draft.ecamMsg} onChange={value=>update("ecamMsg",value)} onFocus={()=>clearExampleOnFocus("ecamMsg","COM VHF 3 DATA FAULT")} placeholder="COM VHF 3 DATA FAULT"/>
-      <FieldEditor label="FAULT CODE" value={draft.faultCode} onChange={value=>update("faultCode",value)} onFocus={()=>clearExampleOnFocus("faultCode","231233")} placeholder="231233"/>
-    </div>
-    <FieldEditor label="ACTION" value={draft.action} onChange={value=>update("action",value)} onFocus={()=>clearExampleOnFocus("action","RESET RELATE C/B THEN VHF & ATIMS BITE TEST NML")} multiline placeholder="RESET RELATE C/B THEN VHF & ATIMS BITE TEST NML"/>
-    <FieldEditor label="Ref. MANUAL" value={draft.refManual} onChange={value=>update("refManual",value)} onFocus={()=>clearExampleOnFocus("refManual","TSM XX-XX-XX-XXX-XXX-X\nAMM XX-XX-XX-XXX-XXX-X")} multiline placeholder={"TSM XX-XX-XX-XXX-XXX-X\nAMM XX-XX-XX-XXX-XXX-X"}/>
-
-    <div className="flight-log-divider"/>
-    <section className="flight-log-full">
-      <div className="flight-log-subhead"><strong>RESULT</strong></div>
-      <div className="flight-log-paper">
-        <textarea aria-label="Editable flight log result" value={resultText} onChange={event=>update("fullLogOverride",event.target.value)} placeholder="COMPLETE THE DRAFT FIELDS TO GENERATE THE FULL LOG." rows={5} autoCapitalize="characters" autoCorrect="off" spellCheck={false}/>
-        <div className="flight-log-paper-actions"><button onClick={copyLog} disabled={!fullLog}><Copy size={15}/>Copy</button></div>
-      </div>
-    </section>
-    <div className="flight-log-bottom-actions"><button onClick={clearDraft}><Trash size={20} weight="bold"/>DELETE ALL</button><button className="primary" onClick={saveDraft}><FloppyDisk size={20} weight="bold"/>SAVE</button></div>
-    {notice&&<div className="flight-log-notice"><Check size={15}/>{notice}</div>}
-    {keyboardVisible&&<button type="button" className="keyboard-dismiss-button" onPointerDown={event=>event.preventDefault()} onClick={()=>{dismissKeyboard();setKeyboardVisible(false);}} aria-label="Hide keyboard"><CaretDown size={16} weight="bold"/>DONE</button>}
-  </div>;
-}
-// ponytail: FlightLogTab is parked, not deleted — LOG tab is standing in for Fuel Density for now.
-// Re-attach a "log" entry to TABS and its render line in App() to bring this tab back later.
-
 // ─── Fuel Density Converter ───────────────────────────────────────────────────
 const MASS_UNITS = { gcm3:{ label:"g/cm³", placeholder:"0.800" }, kgm3:{ label:"kg/m³", placeholder:"800.0" } };
 const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
@@ -1367,33 +1278,6 @@ const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
 const APP_VERSION = "1.0.0";
 
-
-function FieldEditor({ label, value, onChange, onFocus, multiline=false, placeholder }) {
-  const Tag = multiline ? "textarea" : "input";
-  return (
-    <div className="flight-log-field">
-      <span>{label}</span>
-      <Tag
-        aria-label={label}
-        value={value}
-        onChange={event=>onChange(toFlightLogUppercase(event.target.value))}
-        onFocus={onFocus}
-        placeholder={placeholder}
-        rows={multiline ? 3 : undefined}
-        autoCapitalize="characters"
-        autoCorrect="off"
-        spellCheck={false}
-      />
-    </div>
-  );
-}
-
-function LogHistoryIcon({ size=22 }) {
-  return <span className="history-icon-stack" aria-hidden="true">
-    <ClipboardText size={size} weight="bold"/>
-    <Clock className="history-clock" size={Math.round(size*.58)} weight="bold"/>
-  </span>;
-}
 
 const GUIDE_STEPS = [
   {
@@ -1842,6 +1726,15 @@ function App() {
   const [theme,setThemeState]=useState(()=>{ const t=readStorage(THEME_KEY); return t==="light"||t==="dark"?t:"auto"; });
   const setTheme=next=>{ setThemeState(next); writeStorage(THEME_KEY,next); window.applyTheme?.(); };
   useEffect(()=>{ if (Capacitor.getPlatform()==="ios") Appearance.set({ style:theme }).catch(()=>{}); },[theme]);
+  // Android draws edge-to-edge: the page paints behind the status bar, so only its icon colour needs to follow the theme (system changes too when on Auto).
+  useEffect(()=>{
+    if (Capacitor.getPlatform()!=="android") return;
+    const sync=()=>SystemBars.setStyle({ style:document.documentElement.dataset.theme==="dark"?SystemBarsStyle.Dark:SystemBarsStyle.Light }).catch(()=>{});
+    sync();
+    const media=matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener?.("change",sync);
+    return ()=>media.removeEventListener?.("change",sync);
+  },[theme]);
   const [tzSelection,setTzSelection]=useState(getSavedTzSelection);
   const [deviceZone,setDeviceZone]=useState(()=>resolveLocalZone("auto"));
   const [,setCalendarMinute]=useState(()=>Math.floor(Date.now()/60000));

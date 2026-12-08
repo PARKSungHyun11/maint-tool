@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Page background, same as the page-bg CSS variable in index.html; values-night holds the dark one. -->
+    <color name="page_background">#F4F4F2</color>
+</resources>

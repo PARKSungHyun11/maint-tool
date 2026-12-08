@@ -2,6 +2,7 @@ package com.parksunghyun.aircrafttimer;
 
 import android.os.Bundle;
 import android.webkit.WebView;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
@@ -9,6 +10,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // capacitor.config.json backgroundColor is the light page colour; use the light/dark resource so a dark device shows no light flash.
+        bridge.getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.page_background));
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
             private boolean checkedCache;
 

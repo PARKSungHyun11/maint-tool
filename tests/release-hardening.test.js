@@ -6,7 +6,6 @@ test('release limits file sharing and exposes privacy without an account menu',a
  const paths=await read('android/app/src/main/res/xml/file_paths.xml');
  assert.doesNotMatch(paths,/external-path|path="\."/);
  assert.match(paths,/path="exports\/"/);
- assert.match(await read('src/app-services.js'),/path: `exports\/\$\{(?:safeFilename|filename)\}`/);
  const manifest=await read('android/app/src/main/AndroidManifest.xml');
  assert.match(manifest,/allowBackup="false"/);
  assert.match(manifest,/fullBackupContent="@xml\/backup_rules"/);
