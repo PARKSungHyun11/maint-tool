@@ -1236,7 +1236,7 @@ function FuelDensityTab() {
     <div data-tour="fuel-card" style={{ marginTop:6 }}>
       <div className="section-card">
         <div className="section-bar">
-          <label htmlFor="fuel-metric">DENSITY</label>
+          <label htmlFor="fuel-metric">METRIC</label>
           <SegmentedPill
             label="Fuel density unit"
             className="calc-mode-pill date-mode-pill unit-pill"
@@ -1254,7 +1254,7 @@ function FuelDensityTab() {
       <SectionConnector Icon={ArrowsDownUp} />
       <div className="section-card">
         <div className="section-bar due">
-          <label htmlFor="fuel-us">lb/US gal</label>
+          <label htmlFor="fuel-us" style={{ flex:1, display:"flex", alignItems:"center" }}>US<strong>lb/US gal</strong></label>
         </div>
         {renderFieldRow({
           id:"fuel-us", value:lbsgal, placeholder:"6.68",
@@ -1338,7 +1338,7 @@ const GUIDE_STEPS = [
     pad: 8,
     badge: "Fuel · Two-Way Converter",
     title: "Fuel Density Conversion",
-    desc: "Enter a value in either field. Use g/cm³ or kg/m³ on the DENSITY bar to switch metric units; the lower card converts to lb/US gal.",
+    desc: "Enter a value in either field. Use g/cm³ or kg/m³ on the METRIC bar to switch units; the US card converts to lb/US gal.",
   },
   {
     id: "menu-btn",
