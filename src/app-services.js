@@ -1,251 +1,110 @@
 import { Capacitor } from "@capacitor/core";
-import { App } from "@capacitor/app";
-import { Browser } from "@capacitor/browser";
 import { Preferences } from "@capacitor/preferences";
 import { Filesystem, Directory, Encoding } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { FirebaseAnalytics } from "@capacitor-firebase/analytics";
-import { createClient } from "@supabase/supabase-js";
 import { jsPDF } from "jspdf";
 import {
   FLIGHT_LOG_ACCOUNT_KEY,
   FLIGHT_LOG_CURRENT_KEY,
   FLIGHT_LOG_DRAFTS_KEY,
 } from "./flight-log.js";
+import { ONBOARDING_STORAGE_KEY, parseOnboardingState } from "./saved-state.js";
 
 const env = globalThis.__MAINT_TOOL_CONFIG__ || {};
-const supabaseUrl = env.supabaseUrl || "";
-const supabaseAnonKey = env.supabaseAnonKey || "";
 const CALCULATOR_SETTINGS_KEY = "maintToolCalculatorSettingsV1";
 const AUTH_META_KEY = "maintToolAuthMetaV1";
-const OAUTH_CALLBACK_URL = "com.parksunghyun.mainttool://login-callback";
 
 export const serviceConfig = {
-  supabaseConfigured: Boolean(supabaseUrl && supabaseAnonKey),
-  feedbackEmail: env.feedbackEmail || "",
+  supabaseConfigured: false,
+  feedbackEmail: (typeof env.feedbackEmail === "string" && env.feedbackEmail.trim())
+    ? env.feedbackEmail.trim()
+    : "msha9163@gmail.com",
 };
-
-export const supabase = serviceConfig.supabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
-    })
-  : null;
-
-// Firebase Analytics auto-collects app_open/session_start/user_engagement once
-// GoogleService-Info.plist (from the Firebase console) is bundled into ios/App/App.
-// No custom event logging needed for basic "how many people open it, how often".
-export async function initializeAnalytics() {
-  if (!Capacitor.isNativePlatform()) return;
-  await FirebaseAnalytics.setEnabled({ enabled: true }).catch(() => {});
-}
 
 async function readJson(key, fallback) {
   try {
     const { value } = await Preferences.get({ key });
-    return value ? JSON.parse(value) : fallback;
+    const parsed = value ? JSON.parse(value) : null;
+    if (parsed !== null && parsed !== undefined) return parsed;
+  } catch {}
+  try {
+    const value = localStorage.getItem(key);
+    const parsed = value ? JSON.parse(value) : null;
+    return parsed ?? fallback;
   } catch {
-    try {
-      const value = localStorage.getItem(key);
-      return value ? JSON.parse(value) : fallback;
-    } catch {
-      return fallback;
-    }
+    return fallback;
   }
 }
 
 async function writeJson(key, value) {
   const serialized = JSON.stringify(value);
+  let saved = false;
   try {
     await Preferences.set({ key, value: serialized });
-  } catch {
+    saved = true;
+  } catch {}
+  try {
     localStorage.setItem(key, serialized);
+    saved = true;
+  } catch {}
+  if (!saved) throw new Error("Unable to save data on this device.");
+}
+
+export function readOnboardingStateSync() {
+  try {
+    const raw = localStorage.getItem(ONBOARDING_STORAGE_KEY);
+    return parseOnboardingState(raw ? JSON.parse(raw) : null);
+  } catch {
+    return parseOnboardingState(null);
   }
 }
+
+const jsonSlot = (key, fallback, normalize = (v) => v) => ({
+  get: async () => normalize(await readJson(key, fallback)),
+  set: (value) => writeJson(key, normalize(value)),
+});
 
 export const localStore = {
-  drafts: {
-    get: () => readJson(FLIGHT_LOG_DRAFTS_KEY, []),
-    set: (drafts) => writeJson(FLIGHT_LOG_DRAFTS_KEY, drafts),
-  },
-  currentDraft: {
-    get: () => readJson(FLIGHT_LOG_CURRENT_KEY, null),
-    set: (draft) => writeJson(FLIGHT_LOG_CURRENT_KEY, draft),
-  },
-  account: {
-    get: () => readJson(FLIGHT_LOG_ACCOUNT_KEY, null),
-    set: (account) => writeJson(FLIGHT_LOG_ACCOUNT_KEY, account),
-  },
-  calculatorSettings: {
-    get: () => readJson(CALCULATOR_SETTINGS_KEY, { nefMoiName: "NEF·MOI", nefMoiDays: 240 }),
-    set: (settings) => writeJson(CALCULATOR_SETTINGS_KEY, settings),
-  },
-  authMeta: {
-    get: () => readJson(AUTH_META_KEY, null),
-    set: (meta) => writeJson(AUTH_META_KEY, meta),
-  },
+  drafts: jsonSlot(FLIGHT_LOG_DRAFTS_KEY, []),
+  currentDraft: jsonSlot(FLIGHT_LOG_CURRENT_KEY, null),
+  account: jsonSlot(FLIGHT_LOG_ACCOUNT_KEY, null),
+  calculatorSettings: jsonSlot(CALCULATOR_SETTINGS_KEY, { nefMoiName: "NEF·MOI", nefMoiDays: 240 }),
+  authMeta: jsonSlot(AUTH_META_KEY, null),
+  onboarding: jsonSlot(ONBOARDING_STORAGE_KEY, null, parseOnboardingState),
 };
 
-export async function signUpWithEmail({ email, password, accountType, company }) {
-  if (!supabase) {
-    return { localOnly: true, user: { email, accountType, company: company?.name || null } };
-  }
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: { data: { account_type: accountType, company: company?.name || null } },
-  });
-  if (error) throw error;
-  return data;
-}
+const draftExportFields = (draft) => ({
+  title: draft.ecamMsg || "Untitled Flight Log",
+  faultCode: draft.faultCode || "-",
+  action: draft.action || "-",
+  refManual: draft.refManual || "-",
+  result: draft.fullLog || "-",
+  updated: draft.updatedAt || "-",
+});
 
-export async function signInWithEmail({ email, password }) {
-  if (!supabase) return { localOnly: true, user: { email } };
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return data;
-}
-
-export async function requestPasswordReset(email) {
-  if (!supabase) throw new Error("Account service is not configured yet.");
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin,
-  });
-  if (error) throw error;
-}
-
-export async function signInWithOAuth(provider) {
-  if (!supabase) {
-    throw new Error("Google login setup is not complete yet. Connect the Supabase public keys in config.js first.");
-  }
-  await localStore.authMeta.set({ provider, lastUsedAt: new Date().toISOString() });
-  const isNative = Capacitor.isNativePlatform();
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider,
-    options: {
-      redirectTo: isNative ? OAUTH_CALLBACK_URL : window.location.origin,
-      skipBrowserRedirect: isNative,
-    },
-  });
-  if (error) throw error;
-  if (isNative) {
-    if (!data?.url) throw new Error("The login service did not return a sign-in URL.");
-    await Browser.open({ url: data.url, presentationStyle: "popover" });
-  }
-  return data;
-}
-
-async function accountFromSession(session) {
-  const user = session?.user;
-  if (!user) return null;
-  const provider = user.app_metadata?.provider || null;
-  return { email: user.email || "", provider, localOnly: false };
-}
-
-async function finishOAuthFromUrl(url) {
-  if (!supabase || !url?.startsWith(OAUTH_CALLBACK_URL)) return null;
-  const parsed = new URL(url);
-  const errorDescription = parsed.searchParams.get("error_description")
-    || new URLSearchParams(parsed.hash.replace(/^#/, "")).get("error_description");
-  if (errorDescription) throw new Error(decodeURIComponent(errorDescription));
-
-  const code = parsed.searchParams.get("code");
-  let session = null;
-  if (code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) throw error;
-    session = data.session;
-  } else {
-    const params = new URLSearchParams(parsed.hash.replace(/^#/, ""));
-    const accessToken = params.get("access_token");
-    const refreshToken = params.get("refresh_token");
-    if (!accessToken || !refreshToken) throw new Error("The login callback did not include a valid session.");
-    const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-    if (error) throw error;
-    session = data.session;
-  }
-
-  await Browser.close().catch(() => {});
-  const account = await accountFromSession(session);
-  if (account) await localStore.account.set(account);
-  return account;
-}
-
-export async function initializeOAuthCallbackHandling(onAccount, onError) {
-  if (!supabase || !Capacitor.isNativePlatform()) return { remove() {} };
-  const handleUrl = async (url) => {
-    try {
-      const account = await finishOAuthFromUrl(url);
-      if (account) onAccount?.(account);
-    } catch (error) {
-      await Browser.close().catch(() => {});
-      onError?.(error);
-    }
-  };
-  const listener = await App.addListener("appUrlOpen", ({ url }) => handleUrl(url));
-  const launch = await App.getLaunchUrl().catch(() => null);
-  if (launch?.url) await handleUrl(launch.url);
-  return listener;
-}
-
-export function observeSignedInAccount(onAccount) {
-  if (!supabase) return () => {};
-  const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-    if (event === "SIGNED_OUT") {
-      await localStore.account.set(null);
-      onAccount?.(null);
-      return;
-    }
-    const account = await accountFromSession(session);
-    if (account) {
-      await localStore.account.set(account);
-      onAccount?.(account);
-    }
-  });
-  return () => subscription.unsubscribe();
-}
-
-export async function getSignedInAccount() {
-  if (!supabase) return null;
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data?.user) return null;
-  const provider = data.user.app_metadata?.provider || null;
-  return { email: data.user.email || "", provider, localOnly: false };
-}
-
-export async function signOutCurrentAccount() {
-  if (supabase) {
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
-  }
-  await localStore.account.set(null);
-}
-
-export async function deleteCurrentAccount() {
-  if (!supabase) throw new Error("Cloud account service is not configured yet.");
-  const { error } = await supabase.functions.invoke("delete-account", { body: { confirm: true } });
-  if (error) throw error;
-  await supabase.auth.signOut();
-  return true;
-}
-
-const exportText = (drafts) => drafts.map((draft, index) => [
-  `# ${index + 1}. ${draft.ecamMsg || "Untitled Flight Log"}`,
-  `FAULT CODE: ${draft.faultCode || "-"}`,
-  `ACTION: ${draft.action || "-"}`,
-  `REF MANUAL:\n${draft.refManual || "-"}`,
-  `RESULT:\n${draft.fullLog || "-"}`,
-  `UPDATED: ${draft.updatedAt || "-"}`,
-].join("\n")).join("\n\n----------------------------------------\n\n");
+const exportText = (drafts) => drafts.map((draft, index) => {
+  const f = draftExportFields(draft);
+  return [
+    `# ${index + 1}. ${f.title}`,
+    `FAULT CODE: ${f.faultCode}`,
+    `ACTION: ${f.action}`,
+    `REF MANUAL:\n${f.refManual}`,
+    `RESULT:\n${f.result}`,
+    `UPDATED: ${f.updated}`,
+  ].join("\n");
+}).join("\n\n----------------------------------------\n\n");
 
 async function shareWrittenFile(filename, data, mimeType) {
+  const safeFilename = String(filename || "export").replace(/[^a-zA-Z0-9._-]/g, "_");
   if (Capacitor.isNativePlatform()) {
     const result = await Filesystem.writeFile({
-      path: filename,
+      path: `exports/${safeFilename}`,
+      recursive: true,
       data,
       directory: Directory.Cache,
       encoding: mimeType.startsWith("text/") ? Encoding.UTF8 : undefined,
     });
-    await Share.share({ title: "Maint Tool Flight Logs", url: result.uri, dialogTitle: "Export / Backup" });
+    await Share.share({ title: "Aircraft Timer Flight Logs", url: result.uri, dialogTitle: "Export / Backup" });
     return;
   }
   const href = mimeType.startsWith("text/")
@@ -253,17 +112,45 @@ async function shareWrittenFile(filename, data, mimeType) {
     : `data:${mimeType};base64,${data}`;
   const anchor = document.createElement("a");
   anchor.href = href;
-  anchor.download = filename;
+  anchor.download = safeFilename;
   anchor.click();
   if (href.startsWith("blob:")) URL.revokeObjectURL(href);
 }
 
 export async function exportLogsAsText(drafts) {
-  return shareWrittenFile(`Maint-Tool-Flight-Logs-${Date.now()}.txt`, exportText(drafts), "text/plain");
+  return shareWrittenFile(`AircraftTimer-Flight-Logs-${Date.now()}.txt`, exportText(drafts), "text/plain");
 }
 
 export async function exportLogsAsJson(drafts) {
-  return shareWrittenFile(`Maint-Tool-Backup-${Date.now()}.json`, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), drafts }, null, 2), "text/plain");
+  return shareWrittenFile(`AircraftTimer-Backup-${Date.now()}.json`, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), drafts }, null, 2), "text/plain");
+}
+
+const normalizePdfText = (text) => String(text ?? "")
+  .replace(/[\u2018\u2019]/g, "'")
+  .replace(/[\u201C\u201D]/g, '"')
+  .replace(/[\u2013\u2014]/g, "-")
+  .replace(/\u2026/g, "...")
+  .replace(/[\u00A0\u2009]/g, " ");
+
+function renderUnicodeLineImage(line, bold) {
+  try {
+    const canvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+    const ctx = canvas?.getContext?.("2d");
+    if (!canvas || !ctx) return null;
+    const scale = 3;
+    const widthPt = 510;
+    const heightPt = 14;
+    canvas.width = widthPt * scale;
+    canvas.height = heightPt * scale;
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#000000";
+    ctx.font = `${bold ? "bold " : ""}10px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(line, 0, 10.5);
+    return { dataUrl: canvas.toDataURL("image/png"), widthPt, heightPt };
+  } catch {
+    return null;
+  }
 }
 
 export async function exportLogsAsPdf(drafts) {
@@ -272,48 +159,41 @@ export async function exportLogsAsPdf(drafts) {
   let y = 50;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("Maint Tool - Flight Log Drafts", margin, y);
+  doc.text("Aircraft Timer - Flight Log Drafts", margin, y);
   y += 28;
   doc.setFontSize(10);
   for (const draft of drafts) {
+    const f = draftExportFields(draft);
     const rows = [
-      draft.ecamMsg || "Untitled Flight Log",
-      `FAULT CODE: ${draft.faultCode || "-"}`,
-      `ACTION: ${draft.action || "-"}`,
-      `REF MANUAL: ${draft.refManual || "-"}`,
-      `RESULT: ${draft.fullLog || "-"}`,
-    ];
+      f.title,
+      `FAULT CODE: ${f.faultCode}`,
+      `ACTION: ${f.action}`,
+      `REF MANUAL: ${f.refManual}`,
+      `RESULT: ${f.result}`,
+    ].map(normalizePdfText);
     for (let index = 0; index < rows.length; index += 1) {
-      doc.setFont("helvetica", index === 0 ? "bold" : "normal");
+      const bold = index === 0;
+      doc.setFont("helvetica", bold ? "bold" : "normal");
       const lines = doc.splitTextToSize(rows[index], 510);
-      if (y + lines.length * 14 > 790) { doc.addPage(); y = 50; }
-      doc.text(lines, margin, y);
-      y += lines.length * 14 + 5;
+      for (const rawLine of lines) {
+        const line = String(rawLine);
+        if (y + 14 > 790) { doc.addPage(); y = 50; }
+        const rendered = /[^\x00-\xff]/.test(line) ? renderUnicodeLineImage(line, bold) : null;
+        if (rendered) {
+          doc.addImage(rendered.dataUrl, "PNG", margin, y - 10, rendered.widthPt, rendered.heightPt);
+        } else {
+          doc.text(line, margin, y);
+        }
+        y += 14;
+      }
+      y += 5;
     }
+    if (y + 30 > 790) { doc.addPage(); y = 50; }
     y += 12;
     doc.setDrawColor(210);
     doc.line(margin, y, 553, y);
     y += 18;
   }
   const base64 = doc.output("datauristring").split(",")[1];
-  return shareWrittenFile(`Maint-Tool-Flight-Logs-${Date.now()}.pdf`, base64, "application/pdf");
-}
-
-export async function syncDraftsToCloud(drafts) {
-  if (!supabase || !navigator.onLine) return { synced: false, reason: "offline-or-unconfigured" };
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { synced: false, reason: "signed-out" };
-  const rows = drafts.map((draft) => ({
-    id: draft.id,
-    user_id: user.id,
-    ecam_msg: draft.ecamMsg,
-    fault_code: draft.faultCode,
-    action: draft.action,
-    ref_manual: draft.refManual,
-    full_log_override: draft.fullLogOverride || null,
-    updated_at: draft.updatedAt,
-  }));
-  const { error } = await supabase.from("flight_log_drafts").upsert(rows, { onConflict: "id" });
-  if (error) throw error;
-  return { synced: true };
+  return shareWrittenFile(`AircraftTimer-Flight-Logs-${Date.now()}.pdf`, base64, "application/pdf");
 }

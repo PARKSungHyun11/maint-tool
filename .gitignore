@@ -12,3 +12,14 @@ android/local.properties
 android/app/build/
 config.js
 ios/App/App/GoogleService-Info.plist
+android/app/google-services.json
+
+*.keystore
+*.jks
+android/keystore.properties
+.env
+.env.*
+!.env.example
+
+# Build evidence, store binaries (AAB/IPA/xcarchive) and screenshots: large, regenerable, kept locally
+release/

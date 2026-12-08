@@ -1,285 +1,100 @@
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import { timeCalcReducer, timeCalcInitial, formatDuration } from "./lib/core.js";
+import TimeCalculator from "./src/time-calculator.jsx";
 import React, { useState, useEffect, useMemo, useReducer, useRef } from "react";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Keyboard } from "@capacitor/keyboard";
-import { SiApple } from "react-icons/si";
-import { FcGoogle } from "react-icons/fc";
 import {
-  ArrowLeft, ArrowsDownUp, CaretDown, CaretLeft, CaretRight, CaretUp, Check,
-  ClipboardText, Clock, CloudCheck, Copy,
-  EnvelopeSimple, Eye, EyeSlash, FloppyDisk,
-  SignOut, Trash, UserCircle, X,
+  ArrowDown, ArrowsDownUp, Calculator, CalendarBlank, CaretDown, CaretLeft, CaretRight, Check,
+  ClipboardText, Clock, Copy, Drop,
+  EnvelopeSimple, FloppyDisk, Lifebuoy,
+  ShieldCheck, Trash, X,
 } from "@phosphor-icons/react";
 import {
   composeFullLog, emptyFlightLogDraft, formatDraftTimestamp,
-  normalizeFlightLogCase, toFlightLogUppercase, validatePassword,
+  normalizeFlightLogCase, toFlightLogUppercase,
 } from "./src/flight-log.js";
 import {
-  getSignedInAccount, initializeAnalytics,
-  initializeOAuthCallbackHandling, localStore, observeSignedInAccount, requestPasswordReset,
-  serviceConfig, signInWithEmail, signInWithOAuth, signOutCurrentAccount, signUpWithEmail,
-  syncDraftsToCloud,
+  localStore,
+  readOnboardingStateSync,
+  serviceConfig,
 } from "./src/app-services.js";
 import {
-  advanceConversion,
+  calcReducer, initCalc, equalsTokens, formatTokens,
+  standaloneConversionSheetFor,
   calcDuePair,
-  fmtHMShort,
-  fmtHMStr,
+  computeTokens,
   fmtLength,
   fmtLengthStr,
   fmtNum,
   fmtResultStr,
-  fmtRoundedValue,
-  fmtUnitValue,
-  formatConvertResult,
+  fuelDensityFields,
   getOffsetMs,
   getPartsInZone,
-  LENGTH_CONVERSION_UNITS,
-  lengthFactorToInch,
-  lengthValueFromBase,
-  lengthValueFromBaseDim,
-  makeLengthConversion,
-  makeLengthToken,
-  makeTimeConversion,
-  orderedLengthConversionUnits,
+  resolveLocalZone,
   pad,
-  timeValueFromBase,
-  tMins,
-  toHM,
-  toSup,
 } from "./lib/core.js";
+import { TZ_LIST, matchesTzSearch, findTz, liveTz, fmtTimeZone } from "./src/timezones.js";
 
-const DOW_EN = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
+import {
+  parseOnboardingState,
+  recordOnboardingDismissal,
+  shouldTriggerFirstLaunchOnboarding,
+  validCalcHistory,
+  calculatorSettings,
+} from "./src/saved-state.js";
+
 const MON3   = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 const TZ_STORAGE_KEY = "maintTimerSelectedTz";
+const TZ_MODE_STORAGE_KEY = "maintTimerTzMode";
 const CALC_HISTORY_STORAGE_KEY = "maintToolCalcHistory";
-const APP_VERSION = "1.0.0";
-const APP_MUTED_RED = "#8A3545";
-const APP_MUTED_BLUE = "#2D4E8A";
-const APP_RED_BG = "#F5E8EA";
-const APP_BLUE_BG = "#E4EBF5";
-// Every near-black/near-gray text shade in the app collapses to one of these two tokens,
-// so a future palette tweak is a one-line change instead of a hunt through inline styles.
-const TEXT_BLACK = "#1C1C1E";
-const TEXT_MUTED = "#6B7280";
+const APP_RED_BG = "var(--accent-soft)";
+// Concept H (2026-12-03): warm light page, white rounded cards, one orange accent.
+const PAGE_BG = "var(--page-bg)";
+const ACCENT = "var(--accent-ink)";
+// Same lightening as TEXT_BLACK → TEXT_MUTED (29% toward the page), for units in the expression line.
+const ACCENT_MUTED = "var(--accent-muted)";
+const SEMANTIC_RED = "var(--danger)";
+const SOFT_LINE = "var(--border-gray)";
+const APP_BLUE_BG = "var(--neutral-fill)";
+// Every near-black/near-gray text shade in the app collapses to these three warm neutral tokens,
+// so the entire interface shares one consistent ink hierarchy.
+const TEXT_BLACK = "var(--text-black)";
+const TEXT_MUTED = "var(--text-muted)";
+const TEXT_SUBTLE = "var(--text-subtle)";
+// Colours live in index.html :root (light) and its prefers-color-scheme: dark block.
+const SURFACE = "var(--surface)";
+const ON_FILL = "var(--on-fill)";
 
-// ─── Timezone list ────────────────────────────────────────────────────────────
-const TZ_LIST = [
-  { flag:"🇰🇷", label:"KST", name:"Korea",        zone:"Asia/Seoul" },
-  { flag:"🇯🇵", label:"JST", name:"Japan",        zone:"Asia/Tokyo" },
-  { flag:"🇨🇳", label:"CST", name:"China",        zone:"Asia/Shanghai" },
-  { flag:"🇦🇺", label:"AEST",name:"Australia(BNE)",zone:"Australia/Brisbane" },
-  { flag:"🇦🇺", label:"AET", name:"Australia(E)", zone:"Australia/Sydney" },
-  { flag:"🇦🇹", label:"CET", name:"Austria",      zone:"Europe/Vienna" },
-  { flag:"🇧🇩", label:"BST", name:"Bangladesh",   zone:"Asia/Dhaka" },
-  { flag:"🇧🇪", label:"CET", name:"Belgium",      zone:"Europe/Brussels" },
-  { flag:"🇧🇷", label:"BRT", name:"Brazil",       zone:"America/Sao_Paulo" },
-  { flag:"🇰🇭", label:"ICT", name:"Cambodia",     zone:"Asia/Phnom_Penh" },
-  { flag:"🇨🇦", label:"ET",  name:"Canada(East)", zone:"America/Toronto" },
-  { flag:"🇨🇦", label:"MT",  name:"Canada(Mtn)",  zone:"America/Edmonton" },
-  { flag:"🇨🇦", label:"PT",  name:"Canada(West)", zone:"America/Vancouver" },
-  { flag:"🇨🇱", label:"CLT", name:"Chile",        zone:"America/Santiago" },
-  { flag:"🇨🇴", label:"COT", name:"Colombia",     zone:"America/Bogota" },
-  { flag:"🇨🇿", label:"CET", name:"Czech",        zone:"Europe/Prague" },
-  { flag:"🇪🇬", label:"EET", name:"Egypt",        zone:"Africa/Cairo" },
-  { flag:"🇫🇷", label:"CET", name:"France",       zone:"Europe/Paris" },
-  { flag:"🇩🇪", label:"CET", name:"Germany",      zone:"Europe/Berlin" },
-  { flag:"🇬🇷", label:"EET", name:"Greece",       zone:"Europe/Athens" },
-  { flag:"🇬🇺", label:"ChST",name:"Guam",         zone:"Pacific/Guam" },
-  { flag:"🇭🇰", label:"HKT", name:"Hong Kong",    zone:"Asia/Hong_Kong" },
-  { flag:"🇭🇺", label:"CET", name:"Hungary",      zone:"Europe/Budapest" },
-  { flag:"🇮🇳", label:"IST", name:"India",        zone:"Asia/Kolkata" },
-  { flag:"🇮🇩", label:"WITA",name:"Indonesia(Bali)",zone:"Asia/Makassar" },
-  { flag:"🇮🇩", label:"WIB", name:"Indonesia(JKT)",zone:"Asia/Jakarta" },
-  { flag:"🇮🇹", label:"CET", name:"Italy",        zone:"Europe/Rome" },
-  { flag:"🇰🇿", label:"ALMT",name:"Kazakhstan",   zone:"Asia/Almaty" },
-  { flag:"🇲🇴", label:"MOT", name:"Macau",        zone:"Asia/Macau" },
-  { flag:"🇲🇾", label:"MYT", name:"Malaysia",     zone:"Asia/Kuala_Lumpur" },
-  { flag:"🇲🇽", label:"CST", name:"Mexico",       zone:"America/Mexico_City" },
-  { flag:"🇲🇳", label:"ULAT",name:"Mongolia",     zone:"Asia/Ulaanbaatar" },
-  { flag:"🇲🇲", label:"MMT", name:"Myanmar",      zone:"Asia/Yangon" },
-  { flag:"🇳🇵", label:"NPT", name:"Nepal",        zone:"Asia/Kathmandu" },
-  { flag:"🇳🇱", label:"CET", name:"Netherlands",  zone:"Europe/Amsterdam" },
-  { flag:"🇳🇿", label:"NZT", name:"New Zealand",  zone:"Pacific/Auckland" },
-  { flag:"🇳🇴", label:"CET", name:"Norway",       zone:"Europe/Oslo" },
-  { flag:"🇵🇪", label:"PET", name:"Peru",         zone:"America/Lima" },
-  { flag:"🇵🇭", label:"PHT", name:"Philippines",  zone:"Asia/Manila" },
-  { flag:"🇵🇹", label:"WET", name:"Portugal",     zone:"Europe/Lisbon" },
-  { flag:"🇲🇵", label:"ChST",name:"Saipan",       zone:"Pacific/Saipan" },
-  { flag:"🇸🇬", label:"SGT", name:"Singapore",    zone:"Asia/Singapore" },
-  { flag:"🇪🇸", label:"CET", name:"Spain",        zone:"Europe/Madrid" },
-  { flag:"🇸🇪", label:"CET", name:"Sweden",       zone:"Europe/Stockholm" },
-  { flag:"🇨🇭", label:"CET", name:"Switzerland",  zone:"Europe/Zurich" },
-  { flag:"🇹🇼", label:"TST", name:"Taiwan",       zone:"Asia/Taipei" },
-  { flag:"🇹🇭", label:"ICT", name:"Thailand",     zone:"Asia/Bangkok" },
-  { flag:"🇹🇷", label:"TRT", name:"Turkey",       zone:"Europe/Istanbul" },
-  { flag:"🇦🇪", label:"GST", name:"UAE",          zone:"Asia/Dubai" },
-  { flag:"🇬🇧", label:"GMT", name:"United Kingdom",zone:"Europe/London" },
-  { flag:"🇺🇸", label:"AKT", name:"USA(Alaska)",  zone:"America/Anchorage" },
-  { flag:"🇺🇸", label:"CT",  name:"USA(Central)", zone:"America/Chicago" },
-  { flag:"🇺🇸", label:"ET",  name:"USA(East)",    zone:"America/New_York" },
-  { flag:"🇺🇸", label:"HST", name:"USA(Hawaii)",  zone:"Pacific/Honolulu" },
-  { flag:"🇺🇸", label:"PT",  name:"USA(West)",    zone:"America/Los_Angeles" },
-  { flag:"🇺🇿", label:"UZT", name:"Uzbekistan",   zone:"Asia/Tashkent" },
-  { flag:"🇻🇳", label:"ICT", name:"Vietnam",      zone:"Asia/Ho_Chi_Minh" },
-];
-
-const TZ_AIRPORT_CODES = {
-  "Asia/Seoul": "ICN GMP PUS CJU TAE KWJ MWX USN RSU HIN KUV WJU YNY",
-  "Asia/Tokyo": "NRT HND KIX NGO FUK CTS OKA",
-  "Asia/Shanghai": "PEK PKX PVG SHA CAN SZX XIY TAO CTU TFU HGH NKG DLC SHE WUH CGO TSN",
-  "Australia/Brisbane": "BNE",
-  "Australia/Sydney": "SYD MEL PER ADL CNS",
-  "Europe/Vienna": "VIE",
-  "Asia/Dhaka": "DAC",
-  "Europe/Brussels": "BRU",
-  "America/Sao_Paulo": "GRU",
-  "Asia/Phnom_Penh": "PNH REP SAI",
-  "America/Toronto": "YYZ YUL",
-  "America/Edmonton": "YYC YEG",
-  "America/Vancouver": "YVR",
-  "America/Santiago": "SCL",
-  "America/Bogota": "BOG",
-  "Europe/Prague": "PRG",
-  "Africa/Cairo": "CAI",
-  "Europe/Paris": "CDG ORY",
-  "Europe/Berlin": "FRA MUC BER",
-  "Europe/Athens": "ATH",
-  "Pacific/Guam": "GUM",
-  "Asia/Hong_Kong": "HKG",
-  "Europe/Budapest": "BUD",
-  "Asia/Kolkata": "DEL BOM MAA BLR",
-  "Asia/Makassar": "DPS",
-  "Asia/Jakarta": "CGK",
-  "Europe/Rome": "FCO MXP VCE",
-  "Asia/Almaty": "ALA",
-  "Asia/Macau": "MFM",
-  "Asia/Kuala_Lumpur": "KUL BKI",
-  "America/Mexico_City": "MEX",
-  "Asia/Ulaanbaatar": "UBN",
-  "Asia/Yangon": "RGN",
-  "Asia/Kathmandu": "KTM",
-  "Europe/Amsterdam": "AMS",
-  "Pacific/Auckland": "AKL CHC",
-  "Europe/Oslo": "OSL",
-  "America/Lima": "LIM",
-  "Asia/Manila": "MNL CEB CRK",
-  "Europe/Lisbon": "LIS",
-  "Pacific/Saipan": "SPN",
-  "Asia/Singapore": "SIN",
-  "Europe/Madrid": "MAD BCN",
-  "Europe/Stockholm": "ARN",
-  "Europe/Zurich": "ZRH",
-  "Asia/Taipei": "TPE TSA KHH",
-  "Asia/Bangkok": "BKK DMK HKT CNX",
-  "Europe/Istanbul": "IST SAW",
-  "Asia/Dubai": "DXB AUH",
-  "Europe/London": "LHR LGW STN MAN",
-  "America/Anchorage": "ANC",
-  "America/Chicago": "ORD DFW IAH MSP",
-  "America/New_York": "JFK EWR IAD BOS ATL DTW",
-  "Pacific/Honolulu": "HNL",
-  "America/Los_Angeles": "LAX SFO SEA LAS",
-  "Asia/Tashkent": "TAS",
-  "Asia/Ho_Chi_Minh": "SGN HAN DAD",
-};
-
-const TZ_SEARCH_ALIASES = {
-  "Asia/Seoul": ["Seoul","Incheon","Gimpo","Busan","Jeju","Korea","서울","인천","김포","부산","제주","한국"],
-  "Asia/Tokyo": ["Tokyo","Narita","Haneda","Osaka","Kansai","Nagoya","Fukuoka","Sapporo","Okinawa","Japan","도쿄","나리타","하네다","오사카","간사이","나고야","후쿠오카","삿포로","오키나와","일본"],
-  "Asia/Shanghai": ["Beijing","Shanghai","Guangzhou","Shenzhen","Xian","Qingdao","Chengdu","Hangzhou","Nanjing","Dalian","Shenyang","Wuhan","Zhengzhou","Tianjin","China","베이징","상하이","광저우","선전","시안","칭다오","청두","항저우","난징","다롄","선양","우한","정저우","톈진","중국"],
-  "Australia/Brisbane": ["Brisbane","Australia","브리즈번","호주"],
-  "Australia/Sydney": ["Sydney","Melbourne","Perth","Adelaide","Cairns","Australia","시드니","멜버른","퍼스","애들레이드","케언스","호주"],
-  "Europe/Vienna": ["Vienna","Austria","비엔나","빈","오스트리아"],
-  "Asia/Dhaka": ["Dhaka","Bangladesh","다카","방글라데시"],
-  "Europe/Brussels": ["Brussels","Belgium","브뤼셀","벨기에"],
-  "America/Sao_Paulo": ["Sao Paulo","São Paulo","Brazil","상파울루","브라질"],
-  "Asia/Phnom_Penh": ["Phnom Penh","Siem Reap","Cambodia","프놈펜","씨엠립","시엠레아프","캄보디아"],
-  "America/Toronto": ["Toronto","Montreal","Canada","토론토","몬트리올","캐나다"],
-  "America/Edmonton": ["Calgary","Edmonton","Canada","캘거리","에드먼턴","캐나다"],
-  "America/Vancouver": ["Vancouver","Canada","밴쿠버","캐나다"],
-  "America/Santiago": ["Santiago","Chile","산티아고","칠레"],
-  "America/Bogota": ["Bogota","Bogotá","Colombia","보고타","콜롬비아"],
-  "Europe/Prague": ["Prague","Czech","프라하","체코"],
-  "Africa/Cairo": ["Cairo","Egypt","카이로","이집트"],
-  "Europe/Paris": ["Paris","Charles de Gaulle","Orly","France","파리","샤를 드골","오를리","프랑스"],
-  "Europe/Berlin": ["Frankfurt","Munich","Berlin","Germany","프랑크푸르트","뮌헨","베를린","독일"],
-  "Europe/Athens": ["Athens","Greece","아테네","그리스"],
-  "Pacific/Guam": ["Guam","괌"],
-  "Asia/Hong_Kong": ["Hong Kong","홍콩"],
-  "Europe/Budapest": ["Budapest","Hungary","부다페스트","헝가리"],
-  "Asia/Kolkata": ["Delhi","Mumbai","Chennai","Bengaluru","Bangalore","India","델리","뭄바이","첸나이","벵갈루루","방갈로르","인도"],
-  "Asia/Makassar": ["Bali","Denpasar","Indonesia","발리","덴파사르","인도네시아"],
-  "Asia/Jakarta": ["Jakarta","Indonesia","자카르타","인도네시아"],
-  "Europe/Rome": ["Rome","Milan","Venice","Italy","로마","밀라노","베네치아","이탈리아"],
-  "Asia/Almaty": ["Almaty","Kazakhstan","알마티","카자흐스탄"],
-  "Asia/Macau": ["Macau","Macao","마카오"],
-  "Asia/Kuala_Lumpur": ["Kuala Lumpur","Kota Kinabalu","Malaysia","쿠알라룸푸르","코타키나발루","말레이시아"],
-  "America/Mexico_City": ["Mexico City","Mexico","멕시코시티","멕시코"],
-  "Asia/Ulaanbaatar": ["Ulaanbaatar","Ulan Bator","Mongolia","울란바토르","몽골"],
-  "Asia/Yangon": ["Yangon","Myanmar","양곤","미얀마"],
-  "Asia/Kathmandu": ["Kathmandu","Nepal","카트만두","네팔"],
-  "Europe/Amsterdam": ["Amsterdam","Netherlands","암스테르담","네덜란드"],
-  "Pacific/Auckland": ["Auckland","Christchurch","New Zealand","오클랜드","크라이스트처치","뉴질랜드"],
-  "Europe/Oslo": ["Oslo","Norway","오슬로","노르웨이"],
-  "America/Lima": ["Lima","Peru","리마","페루"],
-  "Asia/Manila": ["Manila","Cebu","Clark","Philippines","마닐라","세부","클라크","필리핀"],
-  "Europe/Lisbon": ["Lisbon","Portugal","리스본","포르투갈"],
-  "Pacific/Saipan": ["Saipan","사이판"],
-  "Asia/Singapore": ["Singapore","싱가포르"],
-  "Europe/Madrid": ["Madrid","Barcelona","Spain","마드리드","바르셀로나","스페인"],
-  "Europe/Stockholm": ["Stockholm","Sweden","스톡홀름","스웨덴"],
-  "Europe/Zurich": ["Zurich","Switzerland","취리히","스위스"],
-  "Asia/Taipei": ["Taipei","Kaohsiung","Taiwan","타이베이","가오슝","대만"],
-  "Asia/Bangkok": ["Bangkok","Don Mueang","Phuket","Chiang Mai","Thailand","방콕","돈므앙","푸켓","치앙마이","태국","HTK"],
-  "Europe/Istanbul": ["Istanbul","Turkey","이스탄불","튀르키예","터키"],
-  "Asia/Dubai": ["Dubai","Abu Dhabi","UAE","두바이","아부다비","아랍에미리트"],
-  "Europe/London": ["London","Heathrow","Gatwick","Stansted","Manchester","United Kingdom","런던","히스로","개트윅","스탠스테드","맨체스터","영국"],
-  "America/Anchorage": ["Anchorage","Alaska","앵커리지","알래스카"],
-  "America/Chicago": ["Chicago","Dallas","Houston","Minneapolis","USA","시카고","댈러스","휴스턴","미니애폴리스","미국"],
-  "America/New_York": ["New York","Newark","Washington","Boston","Atlanta","Detroit","USA","뉴욕","뉴어크","워싱턴","보스턴","애틀랜타","디트로이트","미국"],
-  "Pacific/Honolulu": ["Honolulu","Hawaii","호놀룰루","하와이"],
-  "America/Los_Angeles": ["Los Angeles","San Francisco","Seattle","Las Vegas","USA","로스앤젤레스","샌프란시스코","시애틀","라스베이거스","미국"],
-  "Asia/Tashkent": ["Tashkent","Uzbekistan","타슈켄트","우즈베키스탄"],
-  "Asia/Ho_Chi_Minh": ["Ho Chi Minh","Hanoi","Da Nang","Vietnam","호찌민","하노이","다낭","베트남"],
-};
-
-const TZ_BY_ID = new Map();
-TZ_LIST.forEach(t => {
-  TZ_BY_ID.set(t.zone, t);
-  if (!TZ_BY_ID.has(t.label)) TZ_BY_ID.set(t.label, t);
-});
-
-const TZ_SEARCH_INDEX = new Map(TZ_LIST.map(t => [
-  t.zone,
-  [
-    t.name,
-    t.label,
-    ...(TZ_AIRPORT_CODES[t.zone] || "").split(/\s+/),
-    ...(TZ_SEARCH_ALIASES[t.zone] || []),
-  ].filter(Boolean).map(value => value.toLowerCase()),
-]));
-
-function matchesTzSearch(t, query) {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (TZ_SEARCH_INDEX.get(t.zone) || []).some(value => value.startsWith(q));
-}
-
-function todayStr() {
-  const n = new Date();
-  return `${n.getFullYear()}-${pad(n.getMonth()+1)}-${pad(n.getDate())}T${pad(n.getHours())}:${pad(n.getMinutes())}`;
-}
-
-function findTz(id) {
-  return TZ_BY_ID.get(id) || TZ_LIST[0];
-}
-function getSavedTz() {
+function readStorage(key, fallback = null) {
   try {
-    const saved = localStorage.getItem(TZ_STORAGE_KEY);
-    return findTz(saved).zone;
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value;
   } catch {
-    return TZ_LIST[0].zone;
+    return fallback;
   }
+}
+
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, value); } catch {}
+}
+
+function calendarToday(zone) {
+  const { year, month, day } = getPartsInZone(new Date(), zone);
+  return `${year}-${pad(month)}-${pad(day)}T00:00`;
+}
+
+function dayCountLabel(value, calendar = false) {
+  return `${Number(value).toLocaleString("en-US")}${calendar ? " calendar" : ""} ${Number(value) === 1 ? "day" : "days"}`;
+}
+
+function getSavedTz() {
+  const saved = readStorage(TZ_STORAGE_KEY);
+  try { return findTz(saved).zone; } catch { return TZ_LIST[0].zone; }
+}
+function getSavedTzSelection() {
+  return readStorage(TZ_MODE_STORAGE_KEY) === "manual" ? getSavedTz() : "auto";
 }
 function blurActiveInput() {
   const el = document.activeElement;
@@ -293,76 +108,12 @@ function dismissKeyboard() {
   Keyboard.hide().catch(() => {});
 }
 
-let activeDaysInput = null;
-let daysKeyboardHeight = 0;
-
-function setDaysKeyboardShift(keyboardHeight) {
-  const shell = document.querySelector(".app-shell");
-  if (!shell || !activeDaysInput || document.activeElement !== activeDaysInput) return;
-
-  // The shift is driven by a keyboardHeight the OS reports. A major iOS release
-  // is exactly when that number changes shape — different units, or a bogus
-  // value mid-transition. Unshifted is a usable app; shifted off-screen is a
-  // blank one the user cannot recover from, so reject anything implausible and
-  // cap the result. Values in the range the device tests covered are untouched.
-  const viewportHeight = window.innerHeight;
-  if (!Number.isFinite(keyboardHeight) || keyboardHeight <= 0 || keyboardHeight >= viewportHeight) {
-    clearDaysKeyboardShift();
-    return;
-  }
-
-  const currentShift = Number(shell.dataset.keyboardShift || 0);
-  const inputBottom = activeDaysInput.getBoundingClientRect().bottom + currentShift;
-  const keyboardTop = viewportHeight - keyboardHeight;
-  const wanted = Math.round(inputBottom - keyboardTop + 16);
-  const nextShift = Math.min(keyboardTop, Math.max(0, wanted));
-
-  shell.dataset.keyboardShift = String(nextShift);
-  shell.style.transform = `translate3d(0, -${nextShift}px, 0)`;
-}
-
-function clearDaysKeyboardShift() {
-  const shell = document.querySelector(".app-shell");
-  if (!shell) return;
-  shell.dataset.keyboardShift = "0";
-  shell.style.transform = "translate3d(0, 0, 0)";
-}
-
-function handleDaysInputFocus(event) {
-  activeDaysInput = event.currentTarget;
-  if (daysKeyboardHeight > 0) {
-    window.requestAnimationFrame(() => setDaysKeyboardShift(daysKeyboardHeight));
-  }
-}
-function handleDaysInputBlur(event) {
-  const input = event.currentTarget;
-  window.setTimeout(() => {
-    if (activeDaysInput === input) {
-      activeDaysInput = null;
-      clearDaysKeyboardShift();
-    }
-  }, 120);
-}
-const WEEKDAY_FORMATTERS = new Map();
-const TIME_FORMATTERS = new Map();
 const UTC_OFFSET_CACHE = new Map();
-const fmtDateCompact = (day, month, year) => `${pad(day)} ${MON3[month]} ${String(year).slice(2)}`;
+const fmtDateCompact = (day, month, year) => `${pad(day)}-${MON3[month]}-${year}`;
 function fmt29MARZone(date, timeZone="UTC") {
   if (!date||isNaN(date)) return "—";
   const p = getPartsInZone(date, timeZone);
-  if (!WEEKDAY_FORMATTERS.has(timeZone)) {
-    WEEKDAY_FORMATTERS.set(timeZone, new Intl.DateTimeFormat("en-US", {timeZone, weekday:"short"}));
-  }
-  const dow = WEEKDAY_FORMATTERS.get(timeZone).format(date).toUpperCase();
-  return `${fmtDateCompact(p.day, p.month-1, p.year)} (${dow})`;
-}
-function fmtTimeZone(date, timeZone) {
-  if (!TIME_FORMATTERS.has(timeZone)) {
-    TIME_FORMATTERS.set(timeZone, new Intl.DateTimeFormat("en-GB", {
-      timeZone, hourCycle:"h23", hour:"2-digit", minute:"2-digit", second:"2-digit"
-    }));
-  }
-  return TIME_FORMATTERS.get(timeZone).format(date);
+  return fmtDateCompact(p.day, p.month-1, p.year);
 }
 function fmtUtcOffset(date, timeZone) {
   const minuteKey = Math.floor(date.getTime() / 60000);
@@ -379,218 +130,254 @@ function fmtUtcOffset(date, timeZone) {
 }
 function TimeText({ value, active, color }) {
   const [hh="--", mm="--", ss="--"] = String(value || "--:--:--").split(":");
-  const c = active ? color : "#CCC";
-  const cell = { display:"inline-flex", justifyContent:"center", width:14 };
+  const c = active ? color : TEXT_SUBTLE;
+  // One fixed-width cell per digit: the app font has no tabular figures, so a narrow "1" would leave a gap.
+  const digits = (pair, key) => [...pair].map((ch, i) => <span key={`${key}${i}`} style={{ display:"inline-flex", justifyContent:"center", width:7 }}>{ch}</span>);
   const colon = { display:"inline-flex", justifyContent:"center", width:5 };
   return (
-    <span style={{ display:"inline-flex", alignItems:"center", width:60, marginLeft:4, color:c, fontSize:12, fontWeight:800, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
-      <span style={cell}>{hh}</span><span style={colon}>:</span><span style={cell}>{mm}</span><span style={colon}>:</span><span style={cell}>{ss}</span>
+    <span style={{ display:"inline-flex", alignItems:"center", width:60, marginLeft:4, color:c, fontSize:12, fontWeight:600, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
+      {digits(hh,"h")}<span style={colon}>:</span>{digits(mm,"m")}<span style={colon}>:</span>{digits(ss,"s")}
     </span>
   );
 }
 
 function fmt29MAR(date) {
   if (!date||isNaN(date)) return "—";
-  return `${fmtDateCompact(date.getUTCDate(), date.getUTCMonth(), date.getUTCFullYear())} (${DOW_EN[date.getUTCDay()]})`;
+  return fmtDateCompact(date.getUTCDate(), date.getUTCMonth(), date.getUTCFullYear());
 }
 
-function DueResult({ dueUTC, dueLocal, tzActive, accent, label, selectedTz, customTzMode=null }) {
-  if (!dueUTC && !dueLocal) return null;
-  const tz = findTz(selectedTz);
-  const showUTC = customTzMode ? customTzMode === "UTC" : tzActive.UTC;
-  const showLocal = customTzMode ? customTzMode !== "UTC" : tzActive.KST;
+function basisLabel(basis, localTz) {
+  return basis === "UTC" ? "UTC" : localTz.label;
+}
+
+function resolveBasisZone(basis, tzOffset) {
+  return basis === "UTC" ? "UTC" : tzOffset.zone;
+}
+
+function formatStartDate(useCustom, customDate, zone) {
+  return useCustom ? fmt29MAR(new Date(customDate.slice(0, 10) + "T00:00:00Z")) : fmt29MARZone(new Date(), zone);
+}
+
+function SegmentedPill({ label, value, options, onChange, className = "calc-mode-pill", dataTour }) {
   return (
-    <div style={{ marginTop:20 }}>
-      <div style={{ fontSize:18, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.02em", marginBottom:6 }}>DUE DATE</div>
-      <div style={{ background:"#fff", border:"1.5px solid #E8E8E8", borderLeft:`4px solid ${accent}`, borderRadius:"0 12px 12px 0", padding:"14px 16px", boxShadow:"0 2px 8px rgba(0,0,0,0.06)" }}>
-        {label && <div style={{ fontSize:9, fontWeight:800, color:accent, letterSpacing:"0.12em", marginBottom:8 }}>{label}</div>}
-        {showUTC && dueUTC && (
-          <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:showLocal && dueLocal ? 7 : 0 }}>
-            <span style={{ ...TZ_BADGE_FIXED, fontSize:11, background:APP_RED_BG, border:"1.5px solid #9B233566", color:APP_MUTED_RED, padding:"1px 7px", borderRadius:5, fontWeight:800, flexShrink:0, lineHeight:"18px" }}>🇬🇧 UTC</span>
-            <span style={{ fontSize:18, fontWeight:700, color:TEXT_BLACK, lineHeight:"22px" }}>{fmt29MAR(dueUTC)}</span>
-            </div>
-        )}
-        {showLocal && dueLocal && (
-          <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-            <span style={{ ...TZ_BADGE_FIXED, fontSize:11, background:APP_BLUE_BG, border:"1.5px solid #1E40AF66", color:APP_MUTED_BLUE, padding:"1px 7px", borderRadius:5, fontWeight:800, flexShrink:0, lineHeight:"18px" }}>{tz.flag} {tz.label}</span>
-            <span style={{ fontSize:18, fontWeight:700, color:TEXT_BLACK, lineHeight:"22px" }}>{fmt29MARZone(dueLocal, tz.zone)}</span>
-          </div>
-        )}
-      </div>
+    <div className={className} role="group" aria-label={label} data-tour={dataTour}>
+      {options.map(option => (
+        <button key={option.value} type="button" aria-pressed={value === option.value}
+          aria-haspopup={option.hasPopup} aria-expanded={option.expanded}
+          onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-function Header({ tzActive, setTzActive, selectedTz, setSelectedTz, onTitleClick, onMenuClick }) {
+function DateBasisPill({ basis, setBasis, tzLabel, className = "calc-mode-pill date-mode-pill" }) {
+  return (
+    <SegmentedPill
+      label="Date basis"
+      className={className}
+      value={basis}
+      onChange={setBasis}
+      options={[{ value: "UTC", label: "UTC" }, { value: "LOCAL", label: tzLabel }]}
+    />
+  );
+}
+
+function ClockGlyph({ size = 20, strokeWidth = 1.5, style }) {
+  return (
+    <svg width={size} height={size} viewBox="-2 -2 22 22" fill="none" aria-hidden="true" style={style}>
+      <circle cx="9" cy="9" r="7.5" stroke="currentColor" strokeWidth={strokeWidth} />
+      <line x1="9" y1="4.8" x2="9" y2="9.2" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
+      <line x1="9" y1="9.2" x2="12.3" y2="11.2" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function DueHeading() {
+  return <div className="section-bar due">
+    <span>DUE DATE</span>
+  </div>;
+}
+
+function deadlineText(pair, zone, localZone) {
+  return zone === "UTC" ? fmt29MAR(pair.utc) : fmt29MARZone(pair.local, localZone);
+}
+
+function SectionConnector({ Icon = ArrowDown }) {
+  return <div aria-hidden="true" style={{ display:"flex", justifyContent:"center", margin:"10px 0", color:TEXT_BLACK }}>
+    <Icon size={26} weight="bold" />
+  </div>;
+}
+
+// The app font has no tabular figures, so give each digit and the month fixed-width cells; dates then line up row to row.
+const DATE_DIGIT = { display:"inline-block", width:"0.59em", textAlign:"center" };
+const DATE_MONTH = { display:"inline-block", width:"2.06em", textAlign:"center" }; // widest month (NOV)
+function Deadline({text, muted=false}) {
+  const m = /^(\d\d)-([A-Z]{3})-(\d{4})$/.exec(text);
+  const digits = s => [...s].map((ch,i) => <span key={i} style={DATE_DIGIT}>{ch}</span>);
+  return (
+    <span className="deadline" style={muted ? { color:TEXT_SUBTLE } : undefined} aria-label={m ? text : undefined}>
+      {m ? <span aria-hidden="true">{digits(m[1])}-<span style={DATE_MONTH}>{m[2]}</span>-{digits(m[3])}</span> : text}
+    </span>
+  );
+}
+
+function clockBadgeStyle(active, { activeBg, activeBorder, activeColor }) {
+  return {
+    width:55, minWidth:55, height:22, flexShrink:0, boxSizing:"border-box",
+    display:"flex", alignItems:"center", justifyContent:"center",
+    background:active ? activeBg : APP_BLUE_BG,
+    border:`1.5px solid ${active ? activeBorder : SOFT_LINE}`,
+    borderRadius:999, padding:"0 7px", fontSize:11, fontWeight:700,
+    color:active ? activeColor : TEXT_SUBTLE, cursor:"pointer", lineHeight:1, whiteSpace:"nowrap",
+  };
+}
+
+function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection, onTitleClick, onMenuClick, menuOpen }) {
   const [,tick]=useState(0);
   const [showTzPicker, setShowTzPicker] = useState(false);
-  const [tzSearch, setTzSearch] = useState("");
   const tzPickerRef = useRef(null);
-  useEffect(()=>{ const iv=setInterval(()=>tick(n=>n+1),1000); return ()=>clearInterval(iv); },[]);
+  const tzTriggerRef = useRef(null);
   useEffect(()=>{
     if (!showTzPicker) return;
-    const closeOnOutside = (e) => {
-      if (tzPickerRef.current && !tzPickerRef.current.contains(e.target)) {
-        setShowTzPicker(false);
-      }
-    };
+    const closeOnOutside = e => { if (tzPickerRef.current && !tzPickerRef.current.contains(e.target)) setShowTzPicker(false); };
     document.addEventListener("pointerdown", closeOnOutside);
     return () => document.removeEventListener("pointerdown", closeOnOutside);
   }, [showTzPicker]);
+  useEffect(()=>{ const iv=setInterval(()=>tick(n=>n+1),1000); return ()=>clearInterval(iv); },[]);
   const now=new Date();
   const fmtU=(d)=>`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
-  const tz = findTz(selectedTz);
-  const normalizedTzSearch = tzSearch.trim().toLowerCase();
-  const visibleTzList = normalizedTzSearch
-    ? TZ_LIST.filter(t => matchesTzSearch(t, normalizedTzSearch))
-    : TZ_LIST;
+  const tz = liveTz(findTz(selectedTz), now);
+  const toggleClock = key => setTzActive(prev => { const next = { ...prev, [key]: !prev[key] }; return (!next.UTC && !next.KST) ? prev : next; });
 
   return (
-    <div style={{ background:"#fff", borderBottom:"1px solid #EAEAEA", padding:"8px 2px 8px 14px", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100, boxShadow:"0 1px 6px rgba(0,0,0,0.06)" }}>
-      <div style={{ display:"flex", alignItems:"center", gap:9, minWidth:0 }}>
-        <button onClick={onMenuClick} aria-label="Open menu"
-          style={{ width:30, height:30, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:4, background:"transparent", border:"none", cursor:"pointer", padding:0, flexShrink:0, WebkitTapHighlightColor:"transparent" }}>
-          <span style={{ width:20, height:2, background:TEXT_BLACK, borderRadius:2 }} />
-          <span style={{ width:20, height:2, background:TEXT_BLACK, borderRadius:2 }} />
-          <span style={{ width:20, height:2, background:TEXT_BLACK, borderRadius:2 }} />
+    <div style={{ width:"100%", maxWidth:520, margin:"0 auto", background:PAGE_BG, padding:"6px 14px 2px", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:4, minWidth:0 }}>
+        <button data-tour="menu-btn" onClick={onMenuClick} id="open-navigation-menu" aria-haspopup="dialog" aria-controls={menuOpen ? "navigation-menu" : undefined} aria-label="Open menu" aria-expanded={menuOpen}
+          style={{ width:44, height:44, marginLeft:-12, display:"flex", alignItems:"center", justifyContent:"center", background:"transparent", border:"none", color:TEXT_BLACK, cursor:"pointer", padding:0, flexShrink:0, WebkitTapHighlightColor:"transparent" }}>
+          <svg width="20" height="17" viewBox="0 0 20 17" fill="currentColor" aria-hidden="true">
+            <rect x="0" y="0" width="20" height="3" rx="1.5" />
+            <rect x="0" y="7" width="20" height="3" rx="1.5" />
+            <rect x="0" y="14" width="20" height="3" rx="1.5" />
+          </svg>
         </button>
         <button onClick={onTitleClick}
-          style={{ background:"transparent", border:"none", padding:0, fontSize:24, fontWeight:800, color:TEXT_BLACK, letterSpacing:"0.01em", cursor:"pointer", fontFamily:"inherit", textAlign:"left", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-          Maint Tool
+          aria-label="Aircraft Timer"
+          style={{ background:"transparent", border:"none", padding:0, minHeight:44, display:"flex", alignItems:"center", cursor:"pointer" }}>
+          <span className="brand-wordmark" aria-hidden="true" style={{ height:34 }} />
         </button>
       </div>
 
-      <div ref={tzPickerRef} style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, position:"relative", flexShrink:0 }}>
+      <div ref={tzPickerRef} onKeyDown={event=>{
+        if (showTzPicker && event.key === "Escape") { setShowTzPicker(false); tzTriggerRef.current?.focus(); }
+      }} data-tour="header-clocks" style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, position:"relative", flexShrink:0 }}>
         {/* UTC row */}
         <div style={{ display:"flex", alignItems:"center" }}>
           <div style={{ width:55, display:"flex", justifyContent:"flex-end" }}>
-            <button onClick={()=>setTzActive(prev=>{ const n={...prev,UTC:!prev.UTC}; return (!n.UTC&&!prev.KST)?prev:n; })}
-              style={{ width:55, boxSizing:"border-box", display:"flex", alignItems:"center", justifyContent:"center", background:tzActive.UTC?APP_RED_BG:"#F0F0F0", border:`1.5px solid ${tzActive.UTC?"#9B233566":"#DDD"}`, borderRadius:5, padding:"1px 7px", fontSize:11, fontWeight:800, color:tzActive.UTC?APP_MUTED_RED:"#BBB", cursor:"pointer", lineHeight:"18px" }}>
-              <span style={{marginRight:2,fontSize:11}}>🇬🇧</span>UTC
+            <button className="clock-control" aria-label="Show UTC clock" aria-pressed={tzActive.UTC} aria-disabled={tzActive.UTC && !tzActive.KST} onClick={()=>toggleClock("UTC")}
+              style={clockBadgeStyle(tzActive.UTC, { activeBg:APP_RED_BG, activeBorder:"var(--accent-border)", activeColor:ACCENT })}>
+              <span style={{marginRight:2,fontSize:11,lineHeight:1}}>🇬🇧</span><span style={{lineHeight:1}}>UTC</span>
             </button>
           </div>
-          <TimeText value={tzActive.UTC?fmtU(now):"--:--:--"} active={tzActive.UTC} color={APP_MUTED_RED} />
+          <TimeText value={tzActive.UTC?fmtU(now):"--:--:--"} active={tzActive.UTC} color={TEXT_BLACK} />
         </div>
 
         {/* Local TZ row */}
         <div style={{ display:"flex", alignItems:"center" }}>
-          <div style={{ width:55, display:"flex", justifyContent:"flex-end", gap:2 }}>
-            <button onClick={()=>{ setTzSearch(""); setShowTzPicker(v=>!v); }}
-              style={{ height:22, boxSizing:"border-box", background:"#F8F8F8", border:"1px solid #E0E0E0", borderRadius:5, padding:"0 5px", fontSize:9, cursor:"pointer", lineHeight:1, color:"#555", display:"flex", alignItems:"center", justifyContent:"center", gap:2 }}>
-              <span style={{ fontSize:10, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span>
-              <span style={{ fontSize:7, lineHeight:1, color:"#AAA", display:"flex", alignItems:"center", justifyContent:"center" }}>▼</span>
+          <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+            <button className="clock-control clock-picker" ref={tzTriggerRef} aria-label="Choose local time zone" aria-expanded={showTzPicker} title={tzSelection === "auto" ? `Automatic · ${tz.zone}` : tz.zone} onClick={()=>setShowTzPicker(v=>!v)}
+              style={{ width:22, height:22, flexShrink:0, boxSizing:"border-box", background:SURFACE, border:`1px solid ${SOFT_LINE}`, borderRadius:999, padding:0, cursor:"pointer", color:TEXT_MUTED, display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <CaretDown size={11} weight="bold" />
             </button>
-            <button onClick={()=>setTzActive(prev=>{ const n={...prev,KST:!prev.KST}; return (!prev.UTC&&!n.KST)?prev:n; })}
-              style={{ width:55, minWidth:55, height:22, flexShrink:0, boxSizing:"border-box", background:tzActive.KST?APP_BLUE_BG:"#F0F0F0", border:`1.5px solid ${tzActive.KST?"#1E40AF66":"#DDD"}`, borderRadius:5, padding:"0 7px", fontSize:11, fontWeight:800, color:tzActive.KST?APP_MUTED_BLUE:"#BBB", cursor:"pointer", lineHeight:1, whiteSpace:"nowrap", display:"flex", alignItems:"center", justifyContent:"center" }}>
+            <button className="clock-control" aria-label={`Show local clock (${tz.label})`} aria-pressed={tzActive.KST} aria-disabled={tzActive.KST && !tzActive.UTC} onClick={()=>toggleClock("KST")}
+              style={clockBadgeStyle(tzActive.KST, { activeBg:APP_BLUE_BG, activeBorder:"var(--ink-border)", activeColor:TEXT_BLACK })}>
               <span style={{ marginRight:2, fontSize:11, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span><span style={{ lineHeight:1 }}>{tz.label}</span>
             </button>
           </div>
-          <TimeText value={tzActive.KST?fmtTimeZone(now, tz.zone):"--:--:--"} active={tzActive.KST} color={APP_MUTED_BLUE} />
+          <TimeText value={tzActive.KST?fmtTimeZone(now, tz.zone):"--:--:--"} active={tzActive.KST} color={TEXT_BLACK} />
         </div>
 
-        {/* Timezone picker dropdown */}
-        {showTzPicker && (
-          <div style={{ position:"absolute", top:"100%", right:0, marginTop:4, background:"#fff", border:"1.5px solid #E8E8E8", borderRadius:12, boxShadow:"0 4px 16px rgba(0,0,0,0.12)", zIndex:200, minWidth:280, maxHeight:460, overflowY:"auto" }}>
-            <div style={{ position:"sticky", top:0, background:"#fff", zIndex:1, padding:"10px", borderBottom:"1px solid #F0F0F0" }}>
-              <input
-                className="tz-search-input"
-                value={tzSearch}
-                onChange={e=>setTzSearch(e.target.value.toUpperCase())}
-                placeholder="Search Country or Airport"
-                style={{ width:"100%", border:"1.5px solid #E5E7EB", borderRadius:8, padding:"10px 12px", fontSize:14, color:TEXT_BLACK, outline:"none", fontFamily:"inherit" }}
-              />
-            </div>
-            {visibleTzList.length === 0 && (
-              <div style={{ padding:"16px 14px", fontSize:13, color:TEXT_MUTED, textAlign:"center" }}>No country found</div>
-            )}
-            {visibleTzList.map((t,i)=>(
-              <button key={t.zone} onClick={()=>{ setSelectedTz(t.zone); setShowTzPicker(false); }}
-                style={{ display:"flex", alignItems:"center", gap:10, width:"100%", padding:"12px 14px", background: findTz(selectedTz).zone===t.zone?APP_BLUE_BG:"transparent", border:"none", borderBottom:"1px solid #F5F5F5", cursor:"pointer", textAlign:"left" }}>
-                <span style={{fontSize:19}}>{t.flag}</span>
-                <span style={{fontSize:14, fontWeight:600, color:APP_MUTED_BLUE, minWidth:42}}>{t.label}</span>
-                <span style={{fontSize:13, color:TEXT_MUTED}}>{t.name}</span>
-                <span style={{fontSize:11, lineHeight:1, color:"#CCC", marginLeft:"auto"}}>{fmtUtcOffset(now, t.zone)}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {showTzPicker && <div className="header-tz-dropdown">
+          <TzPicker tzSelection={tzSelection} onChoose={zone=>{ setTzSelection(zone); setShowTzPicker(false); tzTriggerRef.current?.focus({preventScroll:true}); }} />
+        </div>}
       </div>
     </div>
   );
 }
 
-const IS={ width:"100%", boxSizing:"border-box", background:"#F8F9FA", border:"1.5px solid #E8E8E8", borderRadius:9, padding:"11px 14px", color:TEXT_BLACK, fontSize:16, outline:"none", fontFamily:"inherit" };
-const TZ_BADGE_FIXED = { width:55, boxSizing:"border-box", display:"inline-flex", alignItems:"center", justifyContent:"center", whiteSpace:"nowrap" };
+function TzPicker({ tzSelection, onChoose }) {
+  const [tzSearch, setTzSearch] = useState("");
+  const now = new Date();
+  const q = tzSearch.trim().toLowerCase();
+  const visibleTzList = q ? TZ_LIST.filter(t => matchesTzSearch(t, q)) : TZ_LIST;
+  const row = (on) => ({ display:"flex", alignItems:"center", gap:10, width:"100%", minHeight:44, padding:"10px 12px", background:on?APP_RED_BG:"transparent", border:"none", borderBottom:`1px solid ${SOFT_LINE}`, cursor:"pointer", textAlign:"left", fontFamily:"inherit" });
+  return <div className="drawer-tz-picker">
+    <div style={{ position:"sticky", top:0, background:SURFACE, zIndex:1, padding:8, borderBottom:`1px solid ${SOFT_LINE}` }}>
+      <input className="tz-search-input" aria-label="Search city, country or airport" value={tzSearch}
+        onChange={e=>setTzSearch(e.target.value)} placeholder="Search city, country or airport"
+        style={{ width:"100%", border:`1px solid ${SOFT_LINE}`, borderRadius:10, padding:"10px 12px", fontSize:16, color:TEXT_BLACK, outline:"none", fontFamily:"inherit" }} />
+    </div>
+    <button type="button" aria-pressed={tzSelection==="auto"} onClick={()=>onChoose("auto")} style={row(tzSelection==="auto")}>
+      <span aria-hidden="true" style={{fontSize:18}}>🌐</span>
+      <span style={{fontSize:14, fontWeight:600, color:TEXT_BLACK}}>Automatic · Device time zone</span>
+    </button>
+    {visibleTzList.length === 0 && <div style={{ padding:"16px 12px", fontSize:14, color:TEXT_MUTED, textAlign:"center" }} role="status">No matching time zones</div>}
+    {visibleTzList.map(t=>(
+      <button type="button" key={t.zone} aria-pressed={tzSelection===t.zone} onClick={()=>onChoose(t.zone)} style={row(tzSelection===t.zone)}>
+        <span style={{fontSize:18}}>{t.flag}</span>
+        <span style={{fontSize:14, fontWeight:600, color:TEXT_BLACK, minWidth:42}}>{liveTz(t, now).label}</span>
+        <span style={{fontSize:14, color:TEXT_MUTED, flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{t.name}</span>
+        <span style={{fontSize:12, lineHeight:1, color:TEXT_MUTED, fontVariantNumeric:"tabular-nums"}}>{fmtUtcOffset(now, t.zone)}</span>
+      </button>
+    ))}
+  </div>;
+}
 
-const NEUTRAL_ACCENT = { color:TEXT_BLACK, bg:"#FFFFFF", border:TEXT_BLACK };
+const IS={ width:"100%", boxSizing:"border-box", background:SURFACE, border:`1px solid ${SOFT_LINE}`, borderRadius:16, padding:"11px 14px", color:TEXT_BLACK, fontSize:16, outline:"none", fontFamily:"inherit" };
+
 const MEL_CATS={
-  A:{...NEUTRAL_ACCENT, days:null,  short:"Specified"},
-  B:{...NEUTRAL_ACCENT, days:3,     short:"3 Days"},
-  C:{...NEUTRAL_ACCENT, days:10,    short:"10 Days"},
-  D:{...NEUTRAL_ACCENT, days:120,   short:"120 Days"},
+  A:{ days:null },
+  B:{ days:3 },
+  C:{ days:10 },
+  D:{ days:120 },
 };
-const MEL_DESC={ A:"Specified Period", B:"3 Calendar Days", C:"10 Calendar Days", D:"120 Calendar Days" };
 
-
-
-// ─── Year/Month Drum ──────────────────────────────────────────────────────────
-const YM_ITEM_H = 26;
-const YM_VISIBLE = 5;
-const YM_HALF = Math.floor(YM_VISIBLE / 2);
-
-function DrumYM({ values, selected, onSelect, width=90, ariaLabel="Picker wheel" }) {
-  const ref = useRef(null);
-  const ticking = useRef(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (el) el.scrollTop = selected * YM_ITEM_H;
-  }, [selected]);
-
-  const handleScroll = () => {
-    if (ticking.current) return;
-    ticking.current = true;
-    requestAnimationFrame(() => {
-      const el = ref.current;
-      if (el) {
-        const idx = Math.round(el.scrollTop / YM_ITEM_H);
-        onSelect(Math.max(0, Math.min(values.length - 1, idx)));
-      }
-      ticking.current = false;
-    });
-  };
-
-  return (
-    <div style={{ position:"relative", width, height: YM_ITEM_H * YM_VISIBLE, overflow:"hidden", touchAction:"pan-y" }}>
-      <div style={{ position:"absolute", top: YM_ITEM_H * YM_HALF, left:4, right:4, height: YM_ITEM_H, background:"rgba(44,62,107,0.08)", border:"1px solid #C8D4E8", borderRadius:8, pointerEvents:"none", zIndex:1 }} />
-      <div style={{ position:"absolute", inset:0, background:"linear-gradient(to bottom, rgba(250,250,252,1) 0%, rgba(250,250,252,0.6) 25%, transparent 42%, transparent 58%, rgba(250,250,252,0.6) 75%, rgba(250,250,252,1) 100%)", pointerEvents:"none", zIndex:2 }} />
-      <div ref={ref} onScroll={handleScroll} role="listbox" aria-label={ariaLabel}
-        style={{ height:"100%", overflowY:"scroll", scrollSnapType:"y mandatory", WebkitOverflowScrolling:"auto", overscrollBehavior:"contain", scrollbarWidth:"none", msOverflowStyle:"none", touchAction:"pan-y" }}>
-        <div style={{ height: YM_ITEM_H * YM_HALF }} />
-        {values.map((v, i) => {
-          const dist = Math.abs(i - selected);
-          return (
-            <div key={i}
-              role="option"
-              aria-selected={i===selected}
-              onClick={()=>{ if(ref.current) ref.current.scrollTop=i*YM_ITEM_H; onSelect(i); }}
-              style={{ height: YM_ITEM_H, display:"flex", alignItems:"center", justifyContent:"center", scrollSnapAlign:"center", scrollSnapStop:"always",
-                fontSize: dist===0?20:dist===1?16:13, fontWeight: dist===0?700:400,
-                color: dist===0?TEXT_BLACK:TEXT_MUTED, opacity: dist===0?1:dist===1?0.65:0.3,
-                position:"relative", zIndex:3, cursor:"pointer", userSelect:"none" }}>
-              {v}
-            </div>
-          );
-        })}
-        <div style={{ height: YM_ITEM_H * YM_HALF }} />
-      </div>
-    </div>
-  );
-}
 
 
 // ─── Custom Date Picker ───────────────────────────────────────────────────────
-function CustomDatePicker({ value, onChange }) {
+const CALENDAR_WHEEL_ROW = 36; // must match .calendar-wheel [role="option"] height in index.html
+
+function CalendarWheel({label, options, index, onSelect}) {
+  const scrollRef = useRef(null);
+  React.useLayoutEffect(()=>{
+    scrollRef.current.scrollTop = index * CALENDAR_WHEEL_ROW;
+  }, []);
+  const select = next => {
+    const target = Math.max(0, Math.min(options.length - 1, next));
+    scrollRef.current.scrollTop = target * CALENDAR_WHEEL_ROW;
+    onSelect(target);
+  };
+  return <div className="calendar-wheel-column">
+    <div ref={scrollRef} className="calendar-wheel" role="listbox" tabIndex={0} aria-label={label}
+      aria-activedescendant={`calendar-${label}-${index}`}
+      onScroll={event=>{
+        const next = Math.max(0, Math.min(options.length - 1, Math.round(event.currentTarget.scrollTop / CALENDAR_WHEEL_ROW)));
+        if (next !== index) onSelect(next);
+      }}
+      onKeyDown={event=>{
+        const next = {ArrowUp:index-1, ArrowDown:index+1, Home:0, End:options.length-1}[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        select(next);
+      }}>
+      {options.map((option,i)=><div key={option} id={`calendar-${label}-${i}`} role="option"
+        aria-selected={i===index} onClick={()=>select(i)}>{option}</div>)}
+    </div>
+  </div>;
+}
+
+function CustomDatePicker({ value, todayValue, onChange, onCancel, onApply }) {
   const parse = (v) => {
     if (!v) { const n=new Date(); return {y:n.getFullYear(),mo:n.getMonth(),d:n.getDate()}; }
     const [datePart] = v.split("T");
@@ -598,34 +385,33 @@ function CustomDatePicker({ value, onChange }) {
     return {y, mo:mo-1, d};
   };
   const fmt = ({y,mo,d}) => `${y}-${pad(mo+1)}-${pad(d)}T00:00`;
-  const initial = parse(value);
-  const [selected, setSelected] = useState(initial);
-  const [view, setView] = useState({ y:initial.y, mo:initial.mo });
-  const [showMonthYearWheel, setShowMonthYearWheel] = useState(false);
+  const selected = parse(value);
+  const [view, setView] = useState({ y:selected.y, mo:selected.mo });
+  const [showMonthYear, setShowMonthYear] = useState(false);
+  const monthTrigger = useRef(null);
+  const returnToCalendar = () => {
+    setShowMonthYear(false);
+    requestAnimationFrame(()=>monthTrigger.current?.focus({preventScroll:true}));
+  };
   const allYears = Array.from({length: 2100 - 2000 + 1}, (_,i) => 2000 + i);
   const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const weekDays = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
-  const today = new Date();
-  const monthStart = new Date(view.y, view.mo, 1);
-  const firstCell = new Date(view.y, view.mo, 1 - monthStart.getDay());
-  const daysInViewMonth = new Date(view.y, view.mo + 1, 0).getDate();
-  const calendarCellCount = Math.ceil((monthStart.getDay() + daysInViewMonth) / 7) * 7;
-  const calendarDays = Array.from({length:calendarCellCount}, (_,i) => {
-    const date = new Date(firstCell.getFullYear(), firstCell.getMonth(), firstCell.getDate() + i);
-    return { y:date.getFullYear(), mo:date.getMonth(), d:date.getDate() };
-  });
+  const today = parse(todayValue);
+  const monthStart = new Date(Date.UTC(view.y, view.mo, 1));
+  const startColumn = monthStart.getUTCDay();
+  const daysInMonth = new Date(Date.UTC(view.y, view.mo + 1, 0)).getUTCDate();
   const isSameDate = (a,b) => a.y===b.y && a.mo===b.mo && a.d===b.d;
   const minReached = view.y===2000 && view.mo===0;
   const maxReached = view.y===2100 && view.mo===11;
 
   useEffect(() => {
     const next = parse(value);
-    setSelected(next);
     setView({ y:next.y, mo:next.mo });
   }, [value]);
 
+  const swipeRef = useRef(null);
   const moveMonth = (amount) => {
-    setShowMonthYearWheel(false);
+    setShowMonthYear(false);
     const next = new Date(view.y, view.mo + amount, 1);
     const y = Math.min(2100, Math.max(2000, next.getFullYear()));
     const mo = y===2000 && next.getFullYear()<2000 ? 0 : y===2100 && next.getFullYear()>2100 ? 11 : next.getMonth();
@@ -633,360 +419,400 @@ function CustomDatePicker({ value, onChange }) {
   };
 
   const chooseDate = (next) => {
-    setShowMonthYearWheel(false);
-    setSelected(next);
+    setShowMonthYear(false);
     setView({ y:next.y, mo:next.mo });
     onChange(fmt(next));
   };
 
+  return <section aria-label="Calendar date picker">
+    <div className="calendar-toolbar">
+      <button type="button" ref={monthTrigger} className="calendar-month"
+        aria-label={`Choose month and year, ${months[view.mo]} ${view.y}`}
+        aria-expanded={showMonthYear}
+        aria-controls={showMonthYear ? "calendar-month-year" : undefined}
+        onClick={()=>setShowMonthYear(open=>!open)}>
+        {months[view.mo]} {view.y}
+        {showMonthYear ? <CaretDown size={16} weight="bold" /> : <CaretRight size={16} weight="bold" />}
+      </button>
+      {!showMonthYear && <div className="calendar-arrows">
+        <button type="button" aria-label="Previous month" disabled={minReached} onClick={()=>moveMonth(-1)}><CaretLeft size={22} weight="bold" /></button>
+        <button type="button" aria-label="Next month" disabled={maxReached} onClick={()=>moveMonth(1)}><CaretRight size={22} weight="bold" /></button>
+      </div>}
+    </div>
+    {showMonthYear ? <div id="calendar-month-year" className="calendar-jump">
+      <CalendarWheel label="Year" options={allYears} index={view.y - 2000} onSelect={index=>setView(prev=>({...prev,y:allYears[index]}))} />
+      <CalendarWheel label="Month" options={months} index={view.mo} onSelect={mo=>setView(prev=>({...prev,mo}))} />
+    </div> : <div className="calendar-grid"
+      onTouchStart={event=>{ const t=event.touches[0]; swipeRef.current={ x:t.clientX, y:t.clientY }; }}
+      onTouchEnd={event=>{
+        const start=swipeRef.current; swipeRef.current=null; if (!start) return;
+        const t=event.changedTouches[0], dx=t.clientX-start.x, dy=t.clientY-start.y;
+        if (Math.abs(dx)>50 && Math.abs(dx)>Math.abs(dy)*1.5) moveMonth(dx<0?1:-1);
+      }}>
+      {weekDays.map(day=><span className="calendar-weekday" key={day} data-weekend={day==="SUN"?"sunday":day==="SAT"?"saturday":undefined}>{day}</span>)}
+      {Array.from({length:daysInMonth}, (_,i)=>{
+        const day = {y:view.y, mo:view.mo, d:i+1};
+        const column = (startColumn + i) % 7;
+        const weekday = column === 0 ? "sunday" : column === 6 ? "saturday" : undefined;
+        return <button key={day.d} className="calendar-day" data-weekend={weekday} type="button"
+          style={{gridColumn:column+1}}
+          aria-label={`Select ${months[day.mo]} ${day.d}, ${day.y}`}
+          aria-pressed={isSameDate(day, selected)} aria-current={isSameDate(day, today) ? "date" : undefined}
+          onClick={()=>chooseDate(day)}><span>{day.d}</span></button>;
+      })}
+    </div>}
+    <div className="sheet-actions calendar-actions">
+      <button type="button" onClick={onCancel}>CANCEL</button>
+      <button type="button" className="primary" disabled={!showMonthYear && (view.y!==selected.y || view.mo!==selected.mo)} onClick={showMonthYear ? returnToCalendar : onApply}>
+        {showMonthYear ? "SHOW MONTH" : "SET DATE"}
+      </button>
+    </div>
+  </section>;
+}
+
+// Closing a sheet hands focus back to its opener; on touch that lit a focus ring on the
+// pill (e.g. OTHER after "Use today"), so the ring only comes back for keyboard users.
+let keyboardNav = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", () => { keyboardNav = true; }, true);
+  document.addEventListener("pointerdown", () => { keyboardNav = false; }, true);
+}
+function useSwipeDismiss({ axis, onDismiss, canStart, stopPropagation = false, resetKey }) {
+  const dragRef = useRef(null);
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const isDown = axis === "down";
+  const sign = isDown ? 1 : -1;
+
+  useEffect(() => {
+    dragRef.current = null;
+    setOffset(0);
+    setDragging(false);
+  }, [resetKey]);
+
+  const handlers = {
+    onTouchStart: event => {
+      if (stopPropagation) event.stopPropagation();
+      if (event.touches.length !== 1) return;
+      if (canStart && !canStart(event)) return;
+      dragRef.current = { x: event.touches[0].clientX, y: event.touches[0].clientY, t: Date.now(), locked: false };
+    },
+    onTouchMove: event => {
+      if (stopPropagation) event.stopPropagation();
+      const start = dragRef.current;
+      if (!start || event.touches.length !== 1) return;
+      const dx = event.touches[0].clientX - start.x;
+      const dy = event.touches[0].clientY - start.y;
+      const primary = (isDown ? dy : dx) * sign;
+      const cross = Math.abs(isDown ? dx : dy);
+      if (!start.locked) {
+        if (cross > 12 && cross > Math.abs(primary)) { dragRef.current = null; return; }
+        if (primary < 0) { dragRef.current = null; return; }
+        if (primary > (isDown ? 8 : 6)) { start.locked = true; setDragging(true); }
+      }
+      if (start.locked) setOffset(Math.max(0, primary) * sign);
+    },
+    onTouchEnd: event => {
+      if (stopPropagation) event.stopPropagation();
+      const start = dragRef.current;
+      dragRef.current = null;
+      if (!start?.locked) return;
+      const touch = event.changedTouches?.[0];
+      const primary = ((isDown ? (touch?.clientY ?? start.y) - start.y : (touch?.clientX ?? start.x) - start.x)) * sign;
+      const dt = Math.max(1, Date.now() - start.t);
+      setDragging(false);
+      if (primary > 70 || (primary > 30 && dt < 220)) {
+        setOffset(0);
+        onDismiss();
+      } else {
+        setOffset(0);
+      }
+    },
+    onTouchCancel: event => {
+      if (stopPropagation) event.stopPropagation();
+      dragRef.current = null;
+      setDragging(false);
+      setOffset(0);
+    },
+  };
+  return { offset, dragging, handlers };
+}
+
+function trapTabFocus(event, container, selector) {
+  if (event.key !== "Tab" || !container) return;
+  const items = [...container.querySelectorAll(selector)];
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (!container.contains(active) || (event.shiftKey ? active === first : active === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
+
+function BottomSheet({ title, headerAction, className, onClose, onKeyDown, children }) {
+  const ref = useRef(null);
+  const { offset: dragY, dragging, handlers: swipeHandlers } = useSwipeDismiss({
+    axis: "down",
+    onDismiss: onClose,
+    stopPropagation: true,
+    canStart: event => !event.target?.closest?.(".calendar-wheel") && !(ref.current && ref.current.scrollTop > 0),
+  });
+  const native = typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function";
+  React.useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (native) {
+      dialog.showModal();
+      dialog.focus({ preventScroll: true });
+      return () => { dialog.close(); if (!keyboardNav) document.activeElement?.blur?.(); };
+    }
+    const opener = document.activeElement;
+    dialog.focus({ preventScroll: true });
+    const root = document.getElementById("root");
+    root.setAttribute("aria-hidden","true");
+    return () => {
+      root.removeAttribute("aria-hidden");
+      if (keyboardNav) opener?.focus({preventScroll:true});
+    };
+  }, [native]);
+  const Sheet = native ? "dialog" : "section";
+  return createPortal(<>
+    {!native && <div className="sheet-backdrop" aria-hidden="true" onClick={onClose} />}
+    <Sheet ref={ref} tabIndex={-1} className={className ? `bottom-sheet ${className}` : "bottom-sheet"} aria-label={title} role={native ? undefined : "dialog"} aria-modal="true"
+      style={dragY > 0 ? { transform: `translateY(${dragY}px)`, transition: dragging ? "none" : "transform 200ms cubic-bezier(.22,1,.36,1)" } : dragging ? undefined : { transition: "transform 200ms cubic-bezier(.22,1,.36,1)" }}
+      onKeyDown={event=>{
+        if (!native && event.key==="Escape") { event.preventDefault(); onClose(); return; }
+        if (!native) trapTabFocus(event, ref.current, "button:not(:disabled), select, [tabindex='0']");
+        onKeyDown?.(event);
+      }}
+      {...swipeHandlers}
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        if (event.clientY < bounds.top || event.clientX < bounds.left || event.clientX > bounds.right) onClose();
+      }}>
+      <div className="sheet-grabber-wrap" aria-hidden="true"><div className="sheet-grabber" /></div>
+      <header className="sheet-heading">
+        <h2>{title}</h2>
+        {headerAction}
+      </header>
+      {children}
+    </Sheet>
+  </>, document.body);
+}
+
+function useStartDateState() {
+  const [useCustom, setUseCustom] = useState(false);
+  const [customDate, setCustomDate] = useState("");
+  return { useCustom, setUseCustom, customDate, setCustomDate };
+}
+
+function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,setBasis,tzOffset,topGap=6}) {
+  const [showPicker, setShowPicker] = useState(false);
+  const [tempDate, setTempDate] = useState("");
+  const zone = resolveBasisZone(basis, tzOffset);
+  const openCustomPicker = () => {
+    setTempDate(useCustom ? customDate : calendarToday(zone));
+    setShowPicker(true);
+  };
+  const shown = formatStartDate(useCustom, customDate, zone);
   return (
-    <div
-      aria-label="Calendar date picker"
-      style={{ position:"relative", background:"#FFFFFF", border:"1px solid rgba(60,60,67,0.16)", borderRadius:18, padding:"9px 10px 10px", overflow:"hidden", boxShadow:"0 10px 26px rgba(0,0,0,0.10), 0 2px 5px rgba(0,0,0,0.05)" }}
-    >
-      <div style={{ display:"grid", gridTemplateColumns:"36px minmax(0,1fr) 36px", alignItems:"center", gap:6, marginBottom:6 }}>
-        <button
-          type="button"
-          aria-label="Previous month"
-          disabled={minReached}
-          onClick={()=>moveMonth(-1)}
-          style={{ width:36, height:36, border:"none", borderRadius:11, background:"#F2F2F7", color:minReached?"#C7C7CC":TEXT_BLACK, display:"grid", placeItems:"center", cursor:minReached?"default":"pointer", outline:"none" }}
-        >
-          <CaretLeft size={20} weight="bold" />
-        </button>
-        <button
-          type="button"
-          aria-label="Choose month and year"
-          aria-expanded={showMonthYearWheel}
-          aria-controls="month-year-wheel"
-          onClick={()=>setShowMonthYearWheel(open=>!open)}
-          style={{ justifySelf:"center", minWidth:164, height:36, padding:"0 12px", border:"1px solid rgba(60,60,67,0.18)", borderRadius:11, background:"#F2F2F7", color:TEXT_BLACK, display:"flex", alignItems:"center", justifyContent:"center", gap:9, fontSize:15, fontWeight:700, fontFamily:"inherit", outline:"none", cursor:"pointer" }}
-        >
-          <span style={{ minWidth:112, textAlign:"center" }}>{months[view.mo]} {view.y}</span>
-          <CaretDown size={17} weight="bold" style={{ color:TEXT_BLACK, flexShrink:0, transform:showMonthYearWheel?"rotate(180deg)":"none", transition:"transform 160ms ease" }} />
-        </button>
-        <button
-          type="button"
-          aria-label="Next month"
-          disabled={maxReached}
-          onClick={()=>moveMonth(1)}
-          style={{ width:36, height:36, border:"none", borderRadius:11, background:"#F2F2F7", color:maxReached?"#C7C7CC":TEXT_BLACK, display:"grid", placeItems:"center", cursor:maxReached?"default":"pointer", outline:"none" }}
-        >
-          <CaretRight size={20} weight="bold" />
+    <div style={{ marginTop:topGap }}>
+      <div className="section-card">
+      <div className="section-bar">
+        <span>START DATE</span>
+        <DateBasisPill basis={basis} setBasis={setBasis} tzLabel={tzOffset.label} className="calc-mode-pill date-mode-pill unit-pill" />
+      </div>
+      <div className="start-row">
+        <SegmentedPill
+          label="Start date mode"
+          className="calc-mode-pill date-mode-pill"
+          value={useCustom ? "OTHER" : "TODAY"}
+          onChange={mode => {
+            if (mode === "TODAY") { blurActiveInput(); setUseCustom(false); setShowPicker(false); }
+            else openCustomPicker();
+          }}
+          options={[
+            { value:"TODAY", label:"TODAY" },
+            { value:"OTHER", label:"OTHER", hasPopup:"dialog", expanded:showPicker },
+          ]}
+        />
+        <button type="button" className="start-date-button" aria-label={`Change start date, ${shown}`} aria-haspopup="dialog" onClick={openCustomPicker}>
+          <Deadline text={shown} />{useCustom && <CaretDown size={14} weight="bold" aria-hidden="true" />}
         </button>
       </div>
-      {showMonthYearWheel && (
-        <>
-          <button
-            type="button"
-            aria-label="Close month and year picker"
-            onClick={()=>setShowMonthYearWheel(false)}
-            style={{ position:"absolute", inset:"51px 0 0", zIndex:8, border:"none", background:"rgba(255,255,255,0.62)", cursor:"default" }}
-          />
-          <div
-            id="month-year-wheel"
-            role="dialog"
-            aria-label="Month and year wheel"
-            style={{ position:"absolute", zIndex:9, top:51, left:"50%", transform:"translateX(-50%)", width:272, background:"#FAFAFC", border:"1px solid rgba(60,60,67,0.18)", borderRadius:16, padding:"8px 8px 10px", boxShadow:"0 14px 34px rgba(0,0,0,0.18)" }}
-          >
-            <div style={{ display:"grid", gridTemplateColumns:"1.35fr 0.9fr", gap:6 }}>
-              <div>
-                <div style={{ textAlign:"center", color:"#8E8E93", fontSize:9, fontWeight:800, letterSpacing:"0.12em", marginBottom:2 }}>MONTH</div>
-                <DrumYM ariaLabel="Month wheel" values={months} selected={view.mo} onSelect={mo=>setView(current=>({...current,mo}))} width="100%" />
-              </div>
-              <div>
-                <div style={{ textAlign:"center", color:"#8E8E93", fontSize:9, fontWeight:800, letterSpacing:"0.12em", marginBottom:2 }}>YEAR</div>
-                <DrumYM ariaLabel="Year wheel" values={allYears} selected={Math.max(0, allYears.indexOf(view.y))} onSelect={i=>setView(current=>({...current,y:allYears[i]}))} width="100%" />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={()=>setShowMonthYearWheel(false)}
-              style={{ width:"100%", height:32, marginTop:6, border:"none", borderRadius:9, background:APP_BLUE_BG, color:APP_MUTED_BLUE, fontSize:12, fontWeight:800, letterSpacing:"0.06em", cursor:"pointer" }}
-            >
-              DONE
-            </button>
-          </div>
-        </>
+      </div>
+
+      {showPicker && (
+        <BottomSheet title="START DATE" className="calendar-sheet"
+          headerAction={<button type="button" className="sheet-header-action" onClick={()=>{setUseCustom(false);setShowPicker(false);}}>TODAY</button>}
+          onClose={()=>setShowPicker(false)}>
+            <CustomDatePicker value={tempDate} todayValue={calendarToday(zone)}
+              onChange={setTempDate}
+              onCancel={()=>setShowPicker(false)}
+              onApply={()=>{ setCustomDate(tempDate); setUseCustom(true); setShowPicker(false); }} />
+        </BottomSheet>
       )}
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(7, minmax(0,1fr))", marginBottom:3 }}>
-        {weekDays.map((day,i)=>(
-          <div key={day} style={{ height:20, display:"grid", placeItems:"center", color:i===0?APP_MUTED_RED:i===6?APP_MUTED_BLUE:"#8E8E93", fontSize:9, fontWeight:800, letterSpacing:"0.04em" }}>
-            {day}
-          </div>
-        ))}
+    </div>
+  );
+}
+
+// Category A days: a bottom sheet with the app's own keypad, so the phone keyboard never
+// covers the list, and the deadline is previewed before the value is applied.
+function MelDaysSheet({ initial, startShown, preview, onSet, onClose }) {
+  const [days,setDays]=useState(initial||"");
+  const edited=useRef(false);
+  const press=(k)=>{
+    const first=!edited.current; edited.current=true;
+    setDays(d=>k==="clear"?"":k==="back"?d.slice(0,-1):first?k:d.length>=4?d:(d==="0"?k:d+k));
+  };
+  const due=days?preview(days):null;
+  const key={ height:48, border:"none", borderRadius:16, background:PAGE_BG, color:TEXT_BLACK, fontSize:22, fontWeight:400, cursor:"pointer", fontFamily:"inherit", touchAction:"manipulation" };
+  return (
+    <BottomSheet title="CATEGORY A DAYS" onClose={onClose} onKeyDown={event=>{
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (/^[0-9]$/.test(event.key) || event.key==="Backspace") {
+        event.preventDefault();
+        press(event.key==="Backspace" ? "back" : event.key);
+      } else if (event.key==="Enter" && (days || initial)) {
+        event.preventDefault();
+        onSet(days);
+      }
+    }}>
+        <output aria-live="polite" style={{ display:"block", textAlign:"center", margin:"6px 0 2px", fontSize:56, fontWeight:400, lineHeight:1.1, fontVariantNumeric:"tabular-nums", color:days?TEXT_BLACK:TEXT_SUBTLE }}>
+          {days||"0"}<span style={{ fontSize:20, color:TEXT_MUTED, marginLeft:6 }}>{Number(days)===1 ? "day" : "days"}</span>
+        </output>
+        <div style={{ textAlign:"center", fontSize:14, color:TEXT_MUTED, minHeight:20, marginBottom:14 }}>{due?`${startShown} → ${due}`:`From ${startShown} · Enter MEL days`}</div>
+        <div role="group" aria-label="Days keypad" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:8, marginBottom:12 }}>
+          {["1","2","3","4","5","6","7","8","9"].map(k=><button key={k} type="button" style={key} onClick={()=>press(k)}>{k}</button>)}
+          <button type="button" style={{...key, fontSize:15, fontWeight:600, color:TEXT_MUTED}} onClick={()=>press("clear")}>CLEAR</button>
+          <button type="button" style={key} onClick={()=>press("0")}>0</button>
+          <button type="button" aria-label="Backspace" style={key} onClick={()=>press("back")}>⌫</button>
+        </div>
+        <div className="sheet-actions">
+          <button type="button" onClick={onClose}>CANCEL</button>
+          <button type="button" className="primary" disabled={!days && !initial} onClick={()=>onSet(days)}>{!days && initial ? "CLEAR DAYS" : "SET DAYS"}</button>
+        </div>
+    </BottomSheet>
+  );
+}
+
+function DueDateSection({ basis, setBasis, tzOffset, startDate, dataTour, children, footer }) {
+  return (
+    <div>
+      <DateInput {...startDate} basis={basis} setBasis={setBasis} tzOffset={tzOffset} />
+      <SectionConnector />
+      <div data-tour={dataTour} className="section-card">
+        <DueHeading />
+        {children}
       </div>
-      <div style={{ display:"grid", gridTemplateColumns:"repeat(7, minmax(0,1fr))", rowGap:0 }}>
-        {calendarDays.map((day,i)=>{
-          const active = isSameDate(day, selected);
-          const isToday = isSameDate(day, {y:today.getFullYear(),mo:today.getMonth(),d:today.getDate()});
-          const inMonth = day.y===view.y && day.mo===view.mo;
+      {footer}
+    </div>
+  );
+}
+
+// All four MEL categories from one start date. Dates sit in fixed-width columns
+// (tabular digits) so the dates line up from row to row.
+function MelTab({basis, setBasis, tzOffset}) {
+  const [picked,setPicked]=useState(null);
+  const [customDays,setCustomDays]=useState("");
+  const startDate = useStartDateState();
+  const [showDaysSheet,setShowDaysSheet]=useState(false);
+  const startShown = formatStartDate(startDate.useCustom, startDate.customDate, resolveBasisZone(basis, tzOffset));
+  const dueText=(c,days=customDays)=>{
+    if(c==="A"&&!days) return null;
+    const pair=calcDuePair(c,days,startDate.useCustom,startDate.customDate,tzOffset.zone,basis);
+    return deadlineText(pair, basis, tzOffset.zone);
+  };
+  return (
+    <DueDateSection
+      basis={basis}
+      setBasis={setBasis}
+      tzOffset={tzOffset}
+      startDate={startDate}
+      dataTour="mel-cats"
+      footer={showDaysSheet && (
+        <MelDaysSheet initial={customDays} startShown={startShown}
+          preview={(days)=>{ const d=dueText("A",days); return d?`${d} (${basisLabel(basis, tzOffset)})`:null; }}
+          onSet={(days)=>{ setCustomDays(days); setShowDaysSheet(false); }}
+          onClose={()=>setShowDaysSheet(false)} />
+      )}
+    >
+      <div>
+        {Object.entries(MEL_CATS).map(([c,rc])=>{
+          const on=picked===c;
+          const due=dueText(c);
+          const isA=c==="A";
           return (
-            <button
-              key={`${day.y}-${day.mo}-${day.d}-${i}`}
-              type="button"
-              aria-label={`Select ${months[day.mo]} ${day.d}, ${day.y}`}
-              aria-pressed={active}
-              onClick={()=>chooseDate(day)}
-              style={{ width:31, height:31, justifySelf:"center", border:active?"none":isToday?`1.5px solid ${APP_MUTED_BLUE}`:"1.5px solid transparent", borderRadius:8, background:active?TEXT_BLACK:"transparent", color:active?"#FFFFFF":inMonth?(day.mo===view.mo?(new Date(day.y,day.mo,day.d).getDay()===0?APP_MUTED_RED:new Date(day.y,day.mo,day.d).getDay()===6?APP_MUTED_BLUE:TEXT_BLACK):TEXT_BLACK):"#C7C7CC", fontSize:14, fontWeight:active||isToday?700:500, fontFamily:"inherit", cursor:"pointer", padding:0, outline:"none" }}
-            >
-              {day.d}
-            </button>
+            <div key={c} className="due-card mel-category" style={{ boxShadow:on?`inset 0 0 0 2px ${ACCENT}`:"none", cursor:"pointer" }}>
+              <button type="button" className={isA ? "category-letter" : "category-row-action"} aria-pressed={on} aria-label={`Highlight category ${c}`} onClick={()=>setPicked(on?null:c)}
+                style={{ width:40, height:40, border:"none", borderRadius:12, background:on?ACCENT:"transparent", color:on?ON_FILL:ACCENT, fontSize:23, fontWeight:700, cursor:"pointer", fontFamily:"inherit", padding:0 }}>{c}</button>
+              {isA
+                ? <button type="button" className="category-row-action" aria-haspopup="dialog" aria-label={customDays?`Change category A interval, ${dayCountLabel(customDays)}`:"Set category A days"} onClick={()=>setShowDaysSheet(true)}
+                    style={{ justifySelf:"start", minHeight:44, border:"none", background:"transparent", padding:0, display:"inline-flex", alignItems:"center", gap:2, fontSize:12, fontWeight:600, color:ACCENT, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap", textAlign:"left" }}>
+                    <span>{customDays?dayCountLabel(customDays):"Set days"}</span>
+                    <CaretRight size={12} weight="bold" aria-hidden="true" />
+                  </button>
+                : <span className="interval-days">{dayCountLabel(rc.days)}</span>}
+              <Deadline text={due || "-"} muted={!due} />
+            </div>
           );
         })}
       </div>
-    </div>
+    </DueDateSection>
   );
 }
 
-function DateInput({useCustom,setUseCustom,customDate,setCustomDate,customTz,setCustomTz,tzActive,selectedTz,tzOffset}) {
-  const [inputTz, setInputTz] = useState(customTz || "UTC");
-  const [showPicker, setShowPicker] = useState(false);
-  const [tempDate, setTempDate] = useState(customDate);
-  const pickerRef = useRef(null);
-  const utcTodayFmt = () => {
-    const n=new Date();
-    return `${fmtDateCompact(n.getUTCDate(), n.getUTCMonth(), n.getUTCFullYear())} (${DOW_EN[n.getUTCDay()]})`;
-  };
-  const localTodayFmt = () => fmt29MARZone(new Date(), tzOffset?.zone || "Asia/Seoul");
-  useEffect(() => {
-    if (!showPicker) return;
-    const frame = window.requestAnimationFrame(() => {
-      const picker = pickerRef.current;
-      const panel = picker?.closest(".tab-panel");
-      if (!picker || !panel) return;
-      const overflow = picker.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 12;
-      if (overflow > 0) {
-        panel.scrollTo({ top:panel.scrollTop + overflow, behavior:"smooth" });
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [showPicker]);
-  return (
-    <div style={{ marginBottom:22, marginTop:20 }}>
-      <div style={{ display:"flex", alignItems:"center", gap:5, marginBottom:6 }}>
-        <div style={{ fontSize:14, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.03em" }}>START DATE</div>
-        <div style={{ fontSize:14, color:TEXT_MUTED, margin:"0 1px" }}>—</div>
-        <div style={{ fontSize:14, fontWeight:700, color:TEXT_BLACK }}>{useCustom ? "CUSTOM" : "TODAY"}</div>
-        <button onClick={()=>{
-          blurActiveInput();
-          if(useCustom){ setUseCustom(false); setShowPicker(false); }
-          else { setUseCustom(true); setTempDate(customDate); setShowPicker(true); }
-        }} style={{ background:"#F0F0F0", border:"1px solid #D8D8DC", borderRadius:5, padding:"2px 8px", fontSize:10, color:TEXT_MUTED, cursor:"pointer", fontWeight:600, marginLeft:4, outline:"none", boxShadow:"0 2px 5px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.95), inset 0 -1px 0 rgba(0,0,0,0.04)" }}>
-          {useCustom ? "TODAY" : "EDIT"}
-        </button>
-      </div>
-      {/* Always show date display box */}
-      <div
-        style={{...IS, background:"#F9F9F9", cursor: useCustom ? "pointer" : "default", fontSize:13, padding:"11px 14px"}}
-        onClick={()=>{ if(useCustom && !showPicker){ blurActiveInput(); setTempDate(customDate); setShowPicker(true); } }}
-      >
-        {!useCustom ? (
-          <>
-            {tzActive.UTC && <div style={{ display:"flex", gap:6, alignItems:"center", marginBottom:3 }}><span style={{ ...TZ_BADGE_FIXED, fontSize:11, background:APP_RED_BG, border:"1.5px solid #9B233566", color:APP_MUTED_RED, padding:"1px 7px", borderRadius:5, fontWeight:800, lineHeight:"18px" }}>🇬🇧 UTC</span><span style={{ color:TEXT_MUTED, fontSize:14 }}>{utcTodayFmt()}</span></div>}
-            {tzActive.KST && <div style={{ display:"flex", gap:6, alignItems:"center" }}><span style={{ ...TZ_BADGE_FIXED, fontSize:11, background:APP_BLUE_BG, border:"1.5px solid #1E40AF66", color:APP_MUTED_BLUE, padding:"1px 7px", borderRadius:5, fontWeight:800, lineHeight:"18px" }}>{tzOffset?.flag || "🇰🇷"} {tzOffset?.label || "KST"}</span><span style={{ color:TEXT_MUTED, fontSize:14 }}>{localTodayFmt()}</span></div>}
-          </>
-        ) : (
-          <div style={{ color:TEXT_BLACK, fontWeight:600, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-            <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-              <span style={{ ...TZ_BADGE_FIXED, fontSize:11, background:customTz==="UTC"?APP_RED_BG:APP_BLUE_BG, border:`1.5px solid ${customTz==="UTC"?"#9B233566":"#1E40AF66"}`, color:customTz==="UTC"?APP_MUTED_RED:APP_MUTED_BLUE, padding:"1px 7px", borderRadius:5, fontWeight:800, flexShrink:0, lineHeight:"18px" }}>{customTz==="UTC" ? "🇬🇧" : (tzOffset?.flag || "🇰🇷")} {customTz}</span>
-              {customDate ? (()=>{
-                const dt = customDate.split("T")[0];
-                const [y,mo,d] = dt.split("-");
-                const mon = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][parseInt(mo)-1];
-                return `${d} ${mon} ${y.slice(2)}`;
-              })() : "Select date..."}
-            </div>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" style={{flexShrink:0}}>
-              {showPicker
-                ? <polyline points="2,10 7,4 12,10" stroke="#AAAAAA" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-                : <polyline points="2,4 7,10 12,4" stroke="#AAAAAA" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
-              }
-            </svg>
-          </div>
-        )}
-      </div>
-
-      {/* Picker — shown only when editing */}
-      {useCustom && showPicker && (
-        <div ref={pickerRef} style={{ marginTop:6 }}>
-          {/* TZ selector */}
-          <div style={{ display:"flex", gap:6, marginBottom:6 }}>
-            {["UTC", tzOffset?.label || "KST"].map(tz => (
-              <button key={tz} data-testid={`custom-tz-${tz}`} onClick={()=>{ setInputTz(tz); setCustomTz(tz); }}
-                style={{ flex:1, padding:"11px 8px", background:inputTz===tz?(tz==="UTC"?APP_RED_BG:APP_BLUE_BG):"#F0F0F0", border:`1.5px solid ${inputTz===tz?(tz==="UTC"?APP_MUTED_RED:APP_MUTED_BLUE):"#E0E0E0"}`, borderRadius:7, fontSize:13, fontWeight:700, color:inputTz===tz?(tz==="UTC"?APP_MUTED_RED:APP_MUTED_BLUE):TEXT_MUTED, cursor:"pointer" }}>
-                {tz==="UTC" ? "🇬🇧 UTC" : `${tzOffset?.flag||"🇰🇷"} ${tz}`}
-              </button>
-            ))}
-          </div>
-          <CustomDatePicker value={tempDate} onChange={setTempDate} />
-          <button onClick={()=>{ setCustomDate(tempDate); setCustomTz(inputTz); setShowPicker(false); }}
-            style={{ width:"100%", marginTop:6, padding:"8px", background:TEXT_BLACK, border:"1.5px solid #1C1C1E", borderRadius:9, fontSize:13, fontWeight:700, color:"#FFFFFF", cursor:"pointer", outline:"none", boxShadow:"0 2px 6px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.2)" }}>
-            ✓  SET
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function MelTab({tzActive, selectedTz, tzOffset}) {
-  const [cat,setCat]=useState("C");
-  const [customDays,setCustomDays]=useState("");
-  const [useCustom,setUseCustom]=useState(false);
-  const [customDate,setCustomDate]=useState(todayStr);
-  const [customTz,setCustomTz]=useState("UTC");
-  const pair=(cat==="A"&&!customDays)?{utc:null,local:null}:calcDuePair(cat,customDays,useCustom,customDate,tzOffset.zone,customTz);
-  const r=MEL_CATS[cat];
-  return (
-    <div>
-      {/* MEL header banner */}
-      <div style={{ width:"100%", height:50, boxSizing:"border-box", background:r.bg, border:`1.5px solid ${r.border}`, borderRadius:12, padding:"0 16px", marginBottom:20, display:"flex", justifyContent:"space-between", alignItems:"center", boxShadow:"0 2px 5px rgba(0,0,0,0.16), inset 0 0 0 1px rgba(0,0,0,0.04)" }}>
-        <span style={{ fontSize:22, fontWeight:800, color:r.color, letterSpacing:"0.04em" }}>MEL</span>
-        <span style={{ fontSize:12, color:TEXT_BLACK, fontWeight:500 }}>{MEL_DESC[cat]}</span>
-      </div>
-      <div style={{ marginBottom:20 }}>
-        <div style={{ fontSize:16, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.03em", marginBottom:8 }}>CATEGORY</div>
-        <div style={{ display:"flex", gap:8 }}>
-          {Object.entries(MEL_CATS).map(([c,rc])=>(
-            <button key={c} onClick={()=>setCat(c)} style={{ flex:1, height:60, boxSizing:"border-box", padding:"4px", background:cat===c?rc.bg:"#F8F9FA", border:`1.5px solid ${cat===c?rc.border:"#E8E8E8"}`, borderRadius:10, cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:2, transition:"all 0.15s", boxShadow:cat===c?"0 2px 5px rgba(0,0,0,0.16), inset 0 0 0 1px rgba(0,0,0,0.04)":"none" }}>
-              <span style={{ fontSize:28, fontWeight:800, color:cat===c?rc.color:"#D0D0D0" }}>{c}</span>
-              <span style={{ fontSize:9, fontWeight:600, color:cat===c?rc.color:"#CCCCCC", letterSpacing:"0.03em" }}>{rc.short}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <DateInput useCustom={useCustom} setUseCustom={setUseCustom} customDate={customDate} setCustomDate={setCustomDate} customTz={customTz} setCustomTz={setCustomTz} tzActive={tzActive} selectedTz={selectedTz} tzOffset={tzOffset} />
-      {cat==="A"&&(
-        <div style={{ marginBottom:12 }}>
-          <div style={{ fontSize:14, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.03em", marginBottom:6 }}>+DAYS</div>
-          <input className="days-input" type="number" min="1" inputMode="numeric" pattern="[0-9]*" style={{...IS, fontSize:13}} placeholder="Enter MEL specified days" value={customDays} onChange={e=>setCustomDays(e.target.value)} onFocus={handleDaysInputFocus} onBlur={handleDaysInputBlur} />
-        </div>
-      )}
-      <DueResult dueUTC={pair.utc} dueLocal={pair.local} tzActive={tzActive} accent={r.color} selectedTz={selectedTz} customTzMode={useCustom ? customTz : null} />
-    </div>
-  );
-}
-
-function MoiNefTab({tzActive, selectedTz, tzOffset, onNameChange}) {
-  const [useCustom,setUseCustom]=useState(false);
-  const [customDate,setCustomDate]=useState(todayStr);
+function MoiNefTab({basis, setBasis, tzOffset, onNameChange, onDaysChange}) {
+  const startDate = useStartDateState();
   const [calculatorConfig,setCalculatorConfig]=useState({nefMoiName:"NEF·MOI",nefMoiDays:240});
-  const [pendingConfig,setPendingConfig]=useState({nefMoiName:"NEF·MOI",nefMoiDays:240});
-  const [showCalculatorSetup,setShowCalculatorSetup]=useState(false);
-  const [moiCustomTz, setMoiCustomTz]=useState("UTC");
 
+  // The settings card was removed by owner decision (2026-12-06); a previously saved name/interval still applies.
   useEffect(()=>{ let mounted=true; localStore.calculatorSettings.get().then(saved=>{
     if(!mounted)return;
-    const next={
-      nefMoiName:String(saved?.nefMoiName||"NEF·MOI").trim()||"NEF·MOI",
-      nefMoiDays:Math.max(0,Number.parseInt(saved?.nefMoiDays,10)||240),
-    };
+    const next=calculatorSettings(saved);
     setCalculatorConfig(next);
-    setPendingConfig(next);
     onNameChange?.(next.nefMoiName);
+    onDaysChange?.(next.nefMoiDays);
   }); return()=>{mounted=false;}; },[]);
 
-  const pair = calcDuePair("A", calculatorConfig.nefMoiDays, useCustom, customDate, tzOffset.zone, moiCustomTz);
-  const saveCalculatorConfig=async()=>{
-    const next={
-      nefMoiName:String(pendingConfig.nefMoiName||"").trim()||"NEF·MOI",
-      nefMoiDays:Math.max(0,Math.min(9999,Number.parseInt(pendingConfig.nefMoiDays,10)||0)),
-    };
-    setCalculatorConfig(next);
-    setPendingConfig(next);
-    onNameChange?.(next.nefMoiName);
-    await localStore.calculatorSettings.set(next);
-    setShowCalculatorSetup(false);
-  };
+  const pair = calcDuePair("A", calculatorConfig.nefMoiDays, startDate.useCustom, startDate.customDate, tzOffset.zone, basis);
 
   return (
-    <div>
-      <div className={`nef-config-card ${showCalculatorSetup?"open":""}`}>
-        <button className="nef-config-summary" onClick={()=>{
-          if(!showCalculatorSetup)setPendingConfig(calculatorConfig);
-          setShowCalculatorSetup(value=>!value);
-        }} aria-expanded={showCalculatorSetup} aria-label="Customize NEF MOI calculator">
-          <span className="nef-config-name">{calculatorConfig.nefMoiName}</span>
-          <span className="nef-config-days">{calculatorConfig.nefMoiDays.toLocaleString()} Calendar Days</span>
-          {showCalculatorSetup?<CaretUp size={21} weight="bold"/>:<CaretDown size={21} weight="bold"/>}
-        </button>
-        {showCalculatorSetup&&<div className="nef-config-editor">
-          <label><span>DISPLAY NAME</span><input value={pendingConfig.nefMoiName} onChange={event=>setPendingConfig(value=>({...value,nefMoiName:event.target.value}))} maxLength={18}/></label>
-          <label><span>DEFAULT DAYS</span><div className="nef-days-input"><input type="number" min="0" max="9999" inputMode="numeric" value={pendingConfig.nefMoiDays} onChange={event=>setPendingConfig(value=>({...value,nefMoiDays:event.target.value}))}/><small>Calendar Days</small></div></label>
-          <div className="nef-config-note">Keeps this setup when the app opens.</div>
-          <div className="nef-config-actions"><button onClick={()=>{setPendingConfig(calculatorConfig);setShowCalculatorSetup(false);}}>Cancel</button><button className="primary" onClick={saveCalculatorConfig}>Save</button></div>
-        </div>}
+    <DueDateSection basis={basis} setBasis={setBasis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card">
+      <div className="due-card interval-due">
+        <span className="interval-letter" aria-label="Category A">A</span>
+        <span className="interval-days">{dayCountLabel(calculatorConfig.nefMoiDays)}</span>
+        <Deadline text={deadlineText(pair, basis, tzOffset.zone)} />
       </div>
-
-      <DateInput useCustom={useCustom} setUseCustom={setUseCustom} customDate={customDate} setCustomDate={setCustomDate} customTz={moiCustomTz} setCustomTz={setMoiCustomTz} tzActive={tzActive} selectedTz={selectedTz} tzOffset={tzOffset} />
-
-      {/* Single unified DUE DATE result */}
-      <DueResult dueUTC={pair.utc} dueLocal={pair.local} tzActive={tzActive} accent={NEUTRAL_ACCENT.color} selectedTz={selectedTz} customTzMode={useCustom ? moiCustomTz : null} />
-    </div>
+    </DueDateSection>
   );
 }
 
-// ─── A/C Time Calculator ──────────────────────────────────────────────────────
+// ─── A/C Timer Calculator ──────────────────────────────────────────────────────
 
-const CALC_BLUE = APP_MUTED_BLUE;
-const CALC_BLUE_MUTED = "#8799BC";
-const CALC_FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif";
 const CALC_FONT_WEIGHT = 700;
 const CALC_HISTORY_FONT_WEIGHT = 400;
-function fmtHM({h,m,neg}) {
+function fmtHM({h,m,neg}, { gap = 8, negColor = SEMANTIC_RED } = {}) {
   return (
     <span>
-      {neg && <span style={{color:"#DC2626"}}>-</span>}
-      <span style={{fontWeight:CALC_FONT_WEIGHT}}>{h.toLocaleString()}</span>
-      <span style={{color:CALC_BLUE,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT,marginLeft:1}}>hour</span>
-      <span style={{marginLeft:8,fontWeight:CALC_FONT_WEIGHT}}>{pad(m)}</span>
-      <span style={{color:CALC_BLUE,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT,marginLeft:1}}>min</span>
+      {neg && <span style={{color:negColor}}>-</span>}
+      <span style={{fontWeight:CALC_FONT_WEIGHT}}>{h.toLocaleString("en-US")}</span>
+      <span style={{color:ACCENT,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT,marginLeft:1}}>hour</span>
+      <span style={{marginLeft:gap,fontWeight:CALC_FONT_WEIGHT}}>{pad(m)}</span>
+      <span style={{color:ACCENT,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT,marginLeft:1}}>min</span>
     </span>
   );
 }
 
-function standaloneConversionSheetFor(state) {
-  if (state.tokens.length) return null;
-
-  if (state.unitType !== null && state.unitValue !== null) {
-    const baseInch = state.unitValue * lengthFactorToInch(state.unitType);
-    const rows = [
-      { value:fmtRoundedValue(baseInch / 12), unit:"ft" },
-      { value:fmtRoundedValue(baseInch), unit:"inch" },
-      { value:fmtRoundedValue(baseInch * 2.54), unit:"cm" },
-    ].filter(row => row.unit !== state.unitType);
-    return {
-      kind:"length",
-      source:`${fmtNum(state.unitValue)}${state.unitType}`,
-      rows,
-    };
-  }
-
-  if (state.hPart !== null) {
-    const hours = parseInt(state.hPart) || 0;
-    const minutes = parseInt(state.buffer) || 0;
-    const baseMin = hours * 60 + minutes;
-    const source = [
-      hours ? `${hours.toLocaleString()}hour` : "",
-      minutes || !hours ? `${minutes.toLocaleString()}min` : "",
-    ].filter(Boolean).join(" ");
-    const rows = hours
-      ? [
-          { value:fmtRoundedValue(baseMin), unit:"min" },
-          { value:fmtRoundedValue(baseMin * 60), unit:"sec" },
-          { value:fmtRoundedValue(baseMin * 60000), unit:"m.sec" },
-        ]
-      : [
-          { value:`${Math.floor(baseMin/60)}hour ${pad(baseMin%60)}min`, unit:"" },
-          { value:fmtRoundedValue(baseMin * 60), unit:"sec" },
-          { value:fmtRoundedValue(baseMin * 60000), unit:"m.sec" },
-        ];
-    return { kind:"time", source, rows };
-  }
-
-  return null;
+function renderCalcValue(val, hmOpts) {
+  if (val.type === "scalar") return fmtNum(val.v);
+  if (val.type === "length") return renderExpressionText(fmtLengthStr(val), { fontSize: "0.6em" });
+  return fmtHM(val, hmOpts);
 }
+
 function conversionSheetHistoryItem(sheet) {
   if (!sheet) return null;
   return {
@@ -995,134 +821,10 @@ function conversionSheetHistoryItem(sheet) {
     kind:"convert",
   };
 }
-function conversionHistoryFor(state) {
-  if (state.unitType==="inch" && state.unitValue!==null) {
-    const next = makeLengthConversion(state.unitValue, "inch");
-    return { expr:fmtLength(state.unitValue, "inch"), result:formatConvertResult(next), kind:"convert" };
-  }
-  if (state.unitType==="ft" && state.unitValue!==null) {
-    const next = makeLengthConversion(state.unitValue, "ft");
-    return { expr:fmtLength(state.unitValue, "ft"), result:formatConvertResult(next), kind:"convert" };
-  }
-  if (state.hPart!==null) {
-    const baseMin = (parseInt(state.hPart)||0) * 60 + (parseInt(state.buffer)||0);
-    const sourceUnit = state.hPart === 0 ? "min" : "hour";
-    const next = makeTimeConversion(baseMin, sourceUnit);
-    const from = sourceUnit === "min"
-      ? `${parseInt(state.buffer)||0} min`
-      : `${parseInt(state.hPart)||0} hour${state.buffer ? ` ${parseInt(state.buffer)||0} min` : ""}`;
-    return { expr:from, result:formatConvertResult(next), kind:"convert" };
-  }
-  if (state.convertResult) {
-    const next = advanceConversion(state.convertResult);
-    return { expr:formatConvertResult(state.convertResult), result:formatConvertResult(next), kind:"convert" };
-  }
-  return null;
-}
-function convertResultToToken(result) {
-  if (!result) return null;
-  if (result.kind === "length") {
-    const value = parseFloat(lengthValueFromBase(result.baseInch, result.unit).toFixed(10));
-    return makeLengthToken(value, result.unit);
-  }
-  if (result.kind === "time") {
-    const mins = Math.round(result.baseMin);
-    return { type:"time", h:Math.floor(mins/60), m:mins%60 };
-  }
-  return null;
-}
-
-const initCalc = () => ({
-  tokens:[], buffer:"", hPart:null,
-  unitType:null, unitValue:null,
-  pendingOp:null, result:null, isResult:false, convertResult:null, minExplicit:false,
-});
-
-function finalizeEntry(buffer, hPart, pendingOp) {
-  if (hPart !== null) return { type:"time", h:hPart, m:parseInt(buffer)||0 };
-  if (buffer !== "") {
-    const n = parseFloat(buffer);
-    const isPercent = buffer.endsWith("%");
-    // Treat plain numbers as scalar values unless hour is explicitly selected.
-    return { type:"scalar", v:isNaN(n)?0:(isPercent?n/100:n), display:buffer };
-  }
-  return null;
-}
-function finalizeStateEntry(state) {
-  if (state.unitType !== null && state.unitValue !== null) {
-    return makeLengthToken(state.unitValue, state.unitType);
-  }
-  return finalizeEntry(state.buffer, state.hPart, state.pendingOp);
-}
-function computeTokens(tokens) {
-  if (!tokens.length) return null;
-  const hasLength = tokens.some(t => t.type === "length");
-  if (hasLength) {
-    let res = tokens[0];
-    if (!res) return null;
-    for (let i=1; i<tokens.length-1; i+=2) {
-      const op=tokens[i], right=tokens[i+1]; if(!op||!right) break;
-      if (res.type==="length" && right.type==="length") {
-        if (op.v==="+" || op.v==="-") {
-          if (res.dim !== right.dim) return null;
-          res = {...res, base: op.v==="+" ? res.base + right.base : res.base - right.base};
-        } else if (op.v==="×") {
-          res = { type:"length", unit:res.unit, dim:res.dim + right.dim, base:res.base * right.base };
-        } else if (op.v==="÷" && right.base!==0) {
-          if (res.dim === right.dim) res = { type:"scalar", v: parseFloat((res.base / right.base).toFixed(10)) };
-          else res = { type:"length", unit:res.unit, dim:res.dim - right.dim, base:res.base / right.base };
-        }
-      } else if (res.type==="length" && right.type==="scalar") {
-        if (op.v==="×") res = {...res, base:res.base * right.v};
-        else if (op.v==="÷" && right.v!==0) res = {...res, base:res.base / right.v};
-      } else if (res.type==="scalar" && right.type==="length") {
-        if (op.v==="×") res = {...right, base:right.base * res.v};
-      } else if (res.type==="scalar" && right.type==="scalar") {
-        if(op.v==="+") res={type:"scalar",v:res.v+right.v}; else if(op.v==="-") res={type:"scalar",v:res.v-right.v};
-        else if(op.v==="×") res={type:"scalar",v:res.v*right.v}; else if(op.v==="÷"&&right.v!==0) res={type:"scalar",v:res.v/right.v};
-      }
-    }
-    if (res.type==="length") {
-      const neg = res.base < 0;
-      const value = lengthValueFromBaseDim(Math.abs(res.base), res.unit, res.dim);
-      return {...res, value:parseFloat(value.toFixed(10)), neg};
-    }
-    return res.type==="scalar" ? { type:"scalar", v:parseFloat(res.v.toFixed(10)) } : res;
-  }
-  const hasTime = tokens.some(t => t.type === "time");
-  if (!hasTime) {
-    // Plain numeric calculation.
-    let res = tokens[0]?.v ?? 0;
-    for (let i=1; i<tokens.length-1; i+=2) {
-      const op=tokens[i], right=tokens[i+1]; if(!op||!right) break;
-      const rv = right.v ?? 0;
-      if(op.v==="+") res+=rv; else if(op.v==="-") res-=rv;
-      else if(op.v==="×") res*=rv; else if(op.v==="÷"&&rv!==0) res/=rv;
-    }
-    return { type:"scalar", v: parseFloat(res.toFixed(10)) };
-  }
-  // Time calculation when any time token is present.
-  const first=tokens[0];
-  let res=first.type==="time"?tMins(first):(first.v||0)*60;
-  for (let i=1;i<tokens.length-1;i+=2) {
-    const op=tokens[i],right=tokens[i+1]; if(!op||!right) break;
-    const rv=right.type==="time"?tMins(right):(op.v==="×"||op.v==="÷")?right.v:(right.v||0)*60;
-    if(op.v==="+") res+=rv; else if(op.v==="-") res-=rv;
-    else if(op.v==="×") res*=rv; else if(op.v==="÷"&&rv!==0) res/=rv;
-  }
-  return { type:"time", ...toHM(res) };
-}
-function renderTok(tok) {
-  if (tok.type==="time")   return fmtHMShort(tok);
-  if (tok.type==="length") return tok.display ?? fmtLengthStr(tok);
-  if (tok.type==="scalar") return tok.display ?? String(tok.v);
-  if (tok.type==="op")     return ` ${tok.v} `;
-  return "";
-}
 function renderExpressionText(text, unitStyle={}, textStyle={}) {
   return text.split(/(m\.sec|hour|min|inch|ft|cm|sec|%|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)/).map((part,i)=>
     part==="m.sec"||part==="hour"||part==="min"||part==="inch"||part==="ft"||part==="cm"||part==="sec"||part==="%"||/^[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+$/.test(part)
-      ? <span key={i} style={{ color:CALC_BLUE_MUTED, fontWeight:CALC_FONT_WEIGHT, ...unitStyle }}>{part}</span>
+      ? <span key={i} style={{ color:ACCENT, fontWeight:CALC_FONT_WEIGHT, ...unitStyle }}>{part}</span>
       : <span key={i} style={{ fontWeight:CALC_FONT_WEIGHT, ...textStyle }}>{part}</span>
   );
 }
@@ -1130,186 +832,74 @@ function historyDateLabel(ts) {
   const d = new Date(ts);
   const now = new Date();
   const sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
-  if (sameDay) return "Today";
-  return new Intl.DateTimeFormat("en-US", { month:"short", day:"numeric", year:"numeric" }).format(d);
+  const clock = new Intl.DateTimeFormat("en-GB", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).format(d);
+  const day = sameDay ? "Today" : new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric"}).format(d);
+  return `${day} · ${clock}`;
 }
 function getSavedCalcHistory() {
   try {
-    const saved = JSON.parse(localStorage.getItem(CALC_HISTORY_STORAGE_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
+    return validCalcHistory(JSON.parse(readStorage(CALC_HISTORY_STORAGE_KEY, "[]")));
   } catch {
     return [];
   }
 }
 
-function calcReducer(state, action) {
-  switch(action.type) {
-    case "DIGIT": {
-      if (state.convertResult||state.unitType!==null) return {...initCalc(), buffer:action.d};
-      if (state.isResult) return {...initCalc(), buffer:action.d};
-      if (state.buffer.endsWith("%")) return state;
-      return {...state, buffer:state.buffer+action.d, unitJustPressed:false, minJustPressed:false};
-    }
-    case "HOUR": {
-      if (state.buffer==="") return state;
-      return {...state, hPart:parseInt(state.buffer)||0, buffer:"", isResult:false, minExplicit:false, unitJustPressed:true, minJustPressed:false};
-    }
-    case "MIN": {
-      if (state.hPart===null&&state.buffer==="") return state;
-      if (state.hPart===null) return {...state, hPart:0, minExplicit:true, unitJustPressed:true, minJustPressed:true};
-      return {...state, minExplicit:true, unitJustPressed:true, minJustPressed:true};
-    }
-    case "INCH": {
-      if (state.buffer==="") return state;
-      const v = parseFloat(state.buffer)||0;
-      return {...state, unitType:"inch", unitValue:v, buffer:"", convertResult:null, isResult:false};
-    }
-    case "FT": {
-      if (state.buffer==="") return state;
-      const v = parseFloat(state.buffer)||0;
-      return {...state, unitType:"ft", unitValue:v, buffer:"", convertResult:null, isResult:false};
-    }
-    case "CONVERT": {
-      if (state.unitType==="inch" && state.unitValue!==null) {
-        return {...state, convertResult:makeLengthConversion(state.unitValue, "inch"), unitType:null, unitValue:null};
-      }
-      if (state.unitType==="ft" && state.unitValue!==null) {
-        return {...state, convertResult:makeLengthConversion(state.unitValue, "ft"), unitType:null, unitValue:null};
-      }
-      if (state.hPart!==null) {
-        const baseMin = (parseInt(state.hPart)||0) * 60 + (parseInt(state.buffer)||0);
-        const sourceUnit = state.hPart === 0 ? "min" : "hour";
-        return {...state, buffer:"", hPart:null, convertResult:makeTimeConversion(baseMin, sourceUnit), isResult:false};
-      }
-      if (state.convertResult) {
-        return {...state, convertResult:advanceConversion(state.convertResult)};
-      }
-      return state;
-    }
-    case "PERCENT": {
-      if (state.buffer==="") return state;
-      const n = parseFloat(state.buffer);
-      if (isNaN(n)) return state;
-      if (state.buffer.endsWith("%")) return state;
-      return {...state, buffer:`${state.buffer}%`};
-    }
-    case "OP": {
-      if (state.convertResult) {
-        const entry = convertResultToToken(state.convertResult);
-        return entry ? {...initCalc(), tokens:[entry,{type:"op",v:action.op}], pendingOp:action.op} : initCalc();
-      }
-      if (state.isResult&&state.result) {
-        const prevTok = state.result.type==="scalar"
-          ? {type:"scalar",v:state.result.v,display:String(state.result.v)}
-          : state.result.type==="length"
-            ? {type:"length",value:state.result.value,unit:state.result.unit,dim:state.result.dim,base:state.result.base,display:fmtLengthStr(state.result)}
-            : {type:"time",h:state.result.h,m:state.result.m};
-        return {...initCalc(), tokens:[prevTok,{type:"op",v:action.op}], pendingOp:action.op};
-      }
-      const entry=finalizeStateEntry(state);
-      const lastTok=state.tokens[state.tokens.length-1];
-      let newTok;
-      if (!entry&&lastTok?.type==="op") newTok=[...state.tokens.slice(0,-1),{type:"op",v:action.op}];
-      else if (entry) newTok=[...state.tokens,entry,{type:"op",v:action.op}];
-      else if (lastTok && lastTok.type!=="op") newTok=[...state.tokens,{type:"op",v:action.op}];
-      else newTok=state.tokens;
-      return {...state, tokens:newTok, buffer:"", hPart:null, unitType:null, unitValue:null, minExplicit:false, pendingOp:action.op, result:null, isResult:false};
-    }
-    case "EQUALS": {
-      if (state.convertResult) {
-        const entry = convertResultToToken(state.convertResult);
-        if (!entry) return state;
-        return {...state, tokens:[entry], buffer:"", hPart:null, unitType:null, unitValue:null, convertResult:null, result:computeTokens([entry]), isResult:true, pendingOp:null};
-      }
-      const entry=finalizeStateEntry(state);
-      const finalToks=entry?[...state.tokens,entry]:state.tokens;
-      if (!finalToks.length) return state;
-      return {...state, tokens:finalToks, buffer:"", hPart:null, unitType:null, unitValue:null, minExplicit:false, result:computeTokens(finalToks), isResult:true, pendingOp:null};
-    }
-    case "CLEAR": return initCalc();
-    case "BACKSPACE": {
-      if (state.convertResult) return initCalc();
-      if (state.unitType!==null) return {...state, unitType:null, unitValue:null, buffer:String(state.unitValue||"")};
-      if (state.isResult) return initCalc();
-      // If unit (hour/min) was just pressed, undo it
-      if (state.unitJustPressed) {
-        if (state.minJustPressed) {
-          // undo min: just remove the min label, keep hPart and buffer as-is
-          return {...state, minExplicit:false, unitJustPressed:false, minJustPressed:false};
-        }
-        // undo hour: restore buffer from hPart
-        return {...state, buffer:String(state.hPart), hPart:null, minExplicit:false, unitJustPressed:false};
-      }
-      if (state.buffer.length>0) return {...state, buffer:state.buffer.slice(0,-1)};
-      if (state.hPart!==null) return {...state, buffer:String(state.hPart), hPart:null, minExplicit:false};
-      const last=state.tokens[state.tokens.length-1]; if(!last) return state;
-      const without=state.tokens.slice(0,-1);
-      if(last.type!=="op"&&without.length>0&&without[without.length-1]?.type==="op") return {...state,tokens:without.slice(0,-1),pendingOp:null};
-      return {...state,tokens:without,pendingOp:null};
-    }
-    default: return state;
-  }
-}
+const CALC_DISPLAY_STYLE = { background:"transparent", borderRadius:0, border:"none", padding:"16px 18px", boxShadow:"none", flex:"1 1 auto", minHeight:"var(--calc-display-min-height, 150px)", display:"flex", flexDirection:"column", justifyContent:"space-between" };
 
 const CALC_KEY = {
-  number:   {bg:"#FFFFFF", col:TEXT_BLACK, bd:"rgba(0,0,0,0.10)", fs:24, fw:CALC_FONT_WEIGHT},
-  unit:     {bg:APP_BLUE_BG, col:CALC_BLUE, bd:CALC_BLUE, fw:CALC_FONT_WEIGHT},
-  clear:    {bg:APP_RED_BG, col:APP_MUTED_RED, bd:APP_MUTED_RED, fw:CALC_FONT_WEIGHT},
-  operator: {bg:"#FFFFFF", col:TEXT_BLACK, bd:TEXT_BLACK, fs:26, fw:CALC_FONT_WEIGHT},
+  number:   {bg:SURFACE, col:TEXT_BLACK, bd:SURFACE, fs:24, fw:400},
+  unit:     {bg:APP_BLUE_BG, col:TEXT_BLACK, bd:APP_BLUE_BG, fs:20, fw:500},
+  clear:    {bg:SURFACE, col:ACCENT, bd:ACCENT, fs:20, fw:500},
+  back:     {bg:SURFACE, col:ACCENT, bd:SURFACE, fs:26, fw:400},
+  operator: {bg:SURFACE, col:"var(--key-operator)", bd:SURFACE, fs:28, fw:400},
+  equals:   {bg:ACCENT, col:ON_FILL, bd:ACCENT, fs:30, fw:400},
 };
 
-const CALC_KEY_RADIUS = 16;
-const CALC_KEY_SHADOW = "none";
-const CALC_KEY_SHADOW_PRESSED = "none";
+const CALC_KEY_RADIUS = 20;
 
 const setPressedFilter = e => {
   e.currentTarget.style.filter = "brightness(0.96)";
   e.currentTarget.style.transform = "translateY(1px) scale(0.985)";
-  e.currentTarget.style.boxShadow = CALC_KEY_SHADOW_PRESSED;
 };
 const clearPressedFilter = e => {
   e.currentTarget.style.filter = "";
   e.currentTarget.style.transform = "";
-  e.currentTarget.style.boxShadow = CALC_KEY_SHADOW;
 };
 
-function CalcButton({label, ariaLabel, action, dispatch, col=TEXT_BLACK, bg="#FFFFFF", bd="rgba(0,0,0,0.10)", fs=22, fw=CALC_FONT_WEIGHT, onClick}) {
+function CalcButton({label, ariaLabel, action, dispatch, col=TEXT_BLACK, bg=SURFACE, bd="rgba(0,0,0,0.10)", fs=22, fw=CALC_FONT_WEIGHT, onClick, gridColumn, gridRow}) {
   return (
     <button
       className="calc-key"
+      type="button"
       aria-label={ariaLabel}
       onClick={onClick || (()=>dispatch(action))}
-      style={{ display:"flex", alignItems:"center", justifyContent:"center", background:bg, border:`1.5px solid ${bd}`, borderRadius:CALC_KEY_RADIUS, width:"100%", height:"var(--calc-key-height, 1.5cm)", fontSize:fs, fontWeight:fw, color:col, cursor:"pointer", boxShadow:CALC_KEY_SHADOW, transition:"filter 120ms ease, transform 120ms ease, box-shadow 120ms ease", overflow:"visible", touchAction:"manipulation", WebkitTapHighlightColor:"transparent", userSelect:"none", fontFamily:CALC_FONT_FAMILY }}
+      style={{ gridColumn, gridRow, display:"flex", alignItems:"center", justifyContent:"center", background:bg, border:`1.5px solid ${bd}`, borderRadius:CALC_KEY_RADIUS, width:"100%", height:"100%", minHeight:0, fontSize:fs, fontWeight:fw, color:col, cursor:"pointer", boxShadow:"none", transition:"filter 120ms ease, transform 120ms ease", overflow:"visible", touchAction:"manipulation", WebkitTapHighlightColor:"transparent", userSelect:"none", fontFamily:"inherit" }}
       onPointerDown={setPressedFilter}
+      onPointerCancel={clearPressedFilter}
       onPointerUp={clearPressedFilter}
       onPointerLeave={clearPressedFilter}
     >{label}</button>
   );
 }
 
-function AcTimeTab() {
+function AcTimeTab({mode,onModeChange,active=true}) {
+  const [timeState,timeDispatch]=useReducer(timeCalcReducer,undefined,timeCalcInitial);
 
   const [calc, dispatch] = useReducer(calcReducer, null, initCalc);
 
   const [history, setHistory] = useState(getSavedCalcHistory);
+  const lastSavedHistory = useRef(history);
   const [showHistory, setShowHistory] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [conversionSheet, setConversionSheet] = useState(null);
+  const [copiedIdx, setCopiedIdx] = useState(null);
+  const copiedTimer = useRef(null);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CALC_HISTORY_STORAGE_KEY, JSON.stringify(history));
-    } catch {}
+    if (lastSavedHistory.current === history) return;
+    writeStorage(CALC_HISTORY_STORAGE_KEY, JSON.stringify(history));
+    lastSavedHistory.current = history;
   }, [history]);
-
-  useEffect(() => {
-    if (!conversionSheet) return;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setConversionSheet(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [conversionSheet]);
 
   const pushHistory = (item) => {
     if (!item || !item.expr || !item.result) return;
@@ -1330,35 +920,21 @@ function AcTimeTab() {
     }
 
     dispatch({type:"EQUALS"});
-    const entry = finalizeStateEntry(calc);
-    const finalToks = entry ? [...calc.tokens, entry] : calc.tokens;
+    const finalToks = equalsTokens(calc);
     if (!finalToks.length) return;
     const result = computeTokens(finalToks);
     if (!result) return;
-    const exprStr = finalToks.map(renderTok).join("");
+    const exprStr = formatTokens(finalToks);
     const resultStr = fmtResultStr(result);
     pushHistory({expr:exprStr, result:resultStr, kind:"calc"});
   };
 
-  const handleConvert = () => {
-    const standaloneConversion = standaloneConversionSheetFor(calc);
-    if (standaloneConversion) {
-      setConversionSheet(standaloneConversion);
-      pushHistory(conversionSheetHistoryItem(standaloneConversion));
-      return;
-    }
-    const item = conversionHistoryFor(calc);
-    dispatch({type:"CONVERT"});
-    if (item) pushHistory(item);
-  };
-
-
   // ── TIME mode display ──────────────────────────────────────────────
-  const exprStr = calc.tokens.map(renderTok).join("");
+  const exprStr = formatTokens(calc.tokens);
   let liveStr = "";
-  if (!calc.isResult && !calc.convertResult && calc.unitType===null) {
+  if (!calc.isResult && calc.unitType===null) {
     if (calc.hPart !== null) {
-      const hDisplay = calc.hPart > 0 ? `${calc.hPart.toLocaleString()}hour ` : "";
+      const hDisplay = calc.hPart > 0 || calc.buffer === "" ? `${calc.hPart.toLocaleString("en-US")}hour ` : "";
       const mDisplay = calc.buffer !== "" ? `${calc.buffer}${calc.minExplicit ? "min" : ""}` : "";
       liveStr = (hDisplay + mDisplay).trim();
     } else if (calc.buffer !== "") {
@@ -1366,7 +942,7 @@ function AcTimeTab() {
     }
   }
   const runningPreview = (() => {
-    if (calc.isResult || calc.convertResult || calc.unitType !== null) return null;
+    if (calc.isResult || calc.unitType !== null) return null;
     if (!calc.tokens.length) return null;
     const lastTok = calc.tokens[calc.tokens.length-1];
     if (!lastTok || lastTok.type !== "op") return null;
@@ -1377,30 +953,103 @@ function AcTimeTab() {
   })();
   const convertDisplay = (() => {
     if (calc.unitType !== null && calc.unitValue !== null) return fmtLength(calc.unitValue, calc.unitType);
-    if (calc.convertResult) return formatConvertResult(calc.convertResult);
     return null;
   })();
 
 
+  const modeControl = (
+    <SegmentedPill
+      label="Calculator mode"
+      dataTour="calc-units"
+      value={mode}
+      onChange={onModeChange}
+      options={[{ value:"time", label:"Time" }, { value:"multi", label:"Normal" }]}
+    />
+  );
+  const historyTrigger = useRef(null);
+  const historyBack = useRef(null);
+  const historyButton=<button ref={historyTrigger} type="button" aria-expanded={showHistory} aria-label="Open history" onClick={()=>setShowHistory(v=>!v)} style={{ background:"none", border:"none", cursor:"pointer", padding:0, lineHeight:1, color:TEXT_BLACK, display:"flex", alignItems:"flex-start", justifyContent:"flex-start", flexShrink:0, minWidth:44, minHeight:44 }}>
+            <ClockGlyph size={22} strokeWidth={1.4} />
+          </button>;
+  const displayToolbar=<div className="calc-display-toolbar">{historyButton}{modeControl}</div>;
+  const handleTimeAction=action=>{
+    if(action.type==='equals' && timeState.result===null){
+      const next=timeCalcReducer(timeState,action);
+      const resultText=next.result!==null?formatDuration(next.result):null;
+      if(resultText!==null && next.expr && next.expr!==resultText){
+        pushHistory({expr:next.expr,result:resultText,kind:'calc'});
+      }
+    }
+    timeDispatch(action);
+  };
+  React.useLayoutEffect(()=>{
+    if (showHistory) historyBack.current?.focus({preventScroll:true});
+  },[showHistory]);
+  const closeHistory = () => {
+    setShowHistory(false);
+    setCopiedIdx(null);
+    requestAnimationFrame(()=>historyTrigger.current?.focus({preventScroll:true}));
+  };
+  const copyHistoryResult = (value, idx) => {
+    if (!value) return;
+    navigator.clipboard?.writeText?.(value).catch(() => {});
+    setCopiedIdx(idx);
+    window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopiedIdx(null), 1300);
+  };
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+
+  const calcKeyRef = useRef(null);
+  calcKeyRef.current = { mode, handleEquals, handleTimeAction };
+  useEffect(() => {
+    if (!active || showHistory || showDeleteConfirm || conversionSheet) return;
+    const onKeyDown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      if (target && (target.matches?.("input, textarea, select") || target.closest?.("dialog, .header-tz-dropdown"))) return;
+      const k = event.key;
+      const cur = calcKeyRef.current;
+      if (cur.mode === "time") {
+        if (/^[0-9]$/.test(k)) { event.preventDefault(); cur.handleTimeAction({ type:"digit", d:k }); }
+        else if (k === "+" || k === "-") { event.preventDefault(); cur.handleTimeAction({ type:"op", op:k }); }
+        else if (k === "Enter" || k === "=") { event.preventDefault(); cur.handleTimeAction({ type:"equals" }); }
+        else if (k === "Backspace") { event.preventDefault(); cur.handleTimeAction({ type:"back" }); }
+        else if (k === "Escape") { event.preventDefault(); cur.handleTimeAction({ type:"clear" }); }
+      } else {
+        if (/^[0-9.]$/.test(k)) { event.preventDefault(); dispatch({ type:"DIGIT", d:k }); }
+        else if (k === "+" || k === "-") { event.preventDefault(); dispatch({ type:"OP", op:k }); }
+        else if (k === "*") { event.preventDefault(); dispatch({ type:"OP", op:"×" }); }
+        else if (k === "/") { event.preventDefault(); dispatch({ type:"OP", op:"÷" }); }
+        else if (k === "%") { event.preventDefault(); dispatch({ type:"PERCENT" }); }
+        else if (k === "Enter" || k === "=") { event.preventDefault(); cur.handleEquals(); }
+        else if (k === "Backspace") { event.preventDefault(); dispatch({ type:"BACKSPACE" }); }
+        else if (k === "Escape") { event.preventDefault(); dispatch({ type:"CLEAR" }); }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active, showHistory, showDeleteConfirm, conversionSheet]);
+
   const recentHistory = history.filter(h => Date.now()-h.ts < 12*3600*1000);
 
+
   return (
-    <div className="calc-layout" style={{ display:"flex", flexDirection:"column", gap:"var(--calc-layout-gap, 10px)", height:"100%", minHeight:0, position:"relative", touchAction:"manipulation", fontFamily:CALC_FONT_FAMILY, fontWeight:CALC_FONT_WEIGHT }}>
+    <div className="calc-layout" style={{ display:"flex", flexDirection:"column", gap:"var(--calc-layout-gap, 10px)", height:"100%", minHeight:0, position:"relative", touchAction:"manipulation", fontFamily:"inherit", fontWeight:CALC_FONT_WEIGHT }}>
 
       {/* History overlay */}
       {showHistory && (
-        <div style={{ position:"absolute", top:0, left:0, right:0, bottom:0, background:"#F2F4F7", borderRadius:14, zIndex:10, display:"flex", flexDirection:"column", overflow:"hidden", border:"1.5px solid #E8E8E8", boxShadow:"0 4px 20px rgba(0,0,0,0.1)" }}>
-          <div style={{ background:"#E5E7EB", minHeight:40, padding:"2px 12px", display:"grid", gridTemplateColumns:"36px 1fr 36px", alignItems:"center", color:TEXT_MUTED }}>
-            <button onClick={()=>{ setShowDeleteConfirm(false); setShowHistory(false); }} aria-label="Back"
-              style={{ background:"transparent", border:"none", color:TEXT_MUTED, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", height:36 }}>
+        <div onKeyDown={event=>{if (event.key==="Escape" && !showDeleteConfirm) closeHistory();}} style={{ position:"absolute", top:0, left:0, right:0, bottom:0, background:PAGE_BG, borderRadius:0, zIndex:10, display:"flex", flexDirection:"column", overflow:"hidden", border:"none", boxShadow:"none" }}>
+          <div style={{ background:"transparent", minHeight:44, padding:"2px 0", display:"grid", gridTemplateColumns:"44px 1fr 44px", alignItems:"center", color:TEXT_MUTED }}>
+            <button onClick={()=>{ setShowDeleteConfirm(false); closeHistory(); }} aria-label="Back to calculator" ref={historyBack}
+              style={{ background:"transparent", border:"none", color:TEXT_MUTED, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", height:44, marginLeft:-10 }}>
               <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
                 <path d="M19.5 7L10.5 16L19.5 25" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"/>
                 <path d="M11 16H27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
               </svg>
             </button>
-            <div style={{ textAlign:"center", fontSize:15, fontWeight:800 }}>History</div>
-            <button onClick={()=>{ if (recentHistory.length) setShowDeleteConfirm(true); }} aria-label="Delete history"
-              style={{ background:"transparent", border:"none", color:TEXT_MUTED, opacity:recentHistory.length?1:0.35, cursor:recentHistory.length?"pointer":"default", display:"flex", alignItems:"center", justifyContent:"center", height:36 }}>
+            <div style={{ textAlign:"center", fontSize:17, fontWeight:600, color:TEXT_BLACK }}>History</div>
+            <button onClick={()=>{ if (recentHistory.length) setShowDeleteConfirm(true); }} disabled={!recentHistory.length} aria-label="Clear history"
+              style={{ background:"transparent", border:"none", color:TEXT_MUTED, opacity:recentHistory.length?1:0.35, cursor:recentHistory.length?"pointer":"default", display:"flex", alignItems:"center", justifyContent:"center", height:44, marginRight:-10 }}>
               <svg width="23" height="23" viewBox="0 0 32 32" fill="none" aria-hidden="true">
                 <path d="M9 10H23" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
                 <path d="M13 10V7.8C13 7.2 13.5 6.7 14.1 6.7H17.9C18.5 6.7 19 7.2 19 7.8V10" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
@@ -1410,214 +1059,150 @@ function AcTimeTab() {
             </button>
           </div>
           {recentHistory.length===0
-            ? <div style={{ color:"#D1D5DB", textAlign:"center", marginTop:24, fontSize:13, fontWeight:CALC_HISTORY_FONT_WEIGHT }}>No history</div>
-            : <div style={{ overflowY:"auto", flex:1, display:"flex", flexDirection:"column", gap:14, padding:"16px 16px 20px" }}>
-                {recentHistory.map((h,i)=>(
-                  <div key={i} style={{ background:"#FFFFFF", border:"none", borderRadius:14, padding:"13px 16px", boxShadow:"0 1px 3px rgba(15,23,42,0.04)" }}>
-                    <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:10, alignItems:h.kind==="convert"?"center":"start" }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:8, color:TEXT_BLACK, minWidth:82 }}>
-                        <svg width="20" height="20" viewBox="-2 -2 22 22" fill="none" aria-hidden="true" style={{ flex:"0 0 auto" }}>
-                          <circle cx="9" cy="9" r="7.5" stroke="currentColor" strokeWidth="1.5"/>
-                          <line x1="9" y1="4.8" x2="9" y2="9.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                          <line x1="9" y1="9.2" x2="12.3" y2="11.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                        </svg>
-                        <span style={{ fontSize:11, fontWeight:CALC_HISTORY_FONT_WEIGHT, whiteSpace:"nowrap" }}>{historyDateLabel(h.ts)}</span>
+            ? <div style={{ color:TEXT_SUBTLE, textAlign:"center", marginTop:32, fontSize:14, fontWeight:CALC_HISTORY_FONT_WEIGHT }}>No calculations in the last 12 hours.</div>
+            : <div style={{ overflowY:"auto", flex:1, display:"flex", flexDirection:"column", gap:12, padding:"12px 0 20px" }}>
+                {recentHistory.map((h,i)=>{
+                  const isConvert = h.kind === "convert";
+                  const histStyle = { fontWeight: CALC_HISTORY_FONT_WEIGHT };
+                  return (
+                  <button key={`${h.ts}-${i}`} type="button" onClick={()=>copyHistoryResult(h.result, i)} aria-label={`Copy result ${h.result}`}
+                    style={{ width:"100%", textAlign:"left", background:SURFACE, border:"none", borderRadius:18, padding:"13px 14px", boxShadow:"none", cursor:"pointer", fontFamily:"inherit" }}>
+                    <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:10, alignItems:isConvert?"center":"start" }}>
+                      <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-start", gap:4, color:TEXT_BLACK, minWidth:82 }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                          <ClockGlyph size={20} strokeWidth={1.5} style={{ flex:"0 0 auto" }} />
+                          <span style={{ fontSize:11, fontWeight:CALC_HISTORY_FONT_WEIGHT, whiteSpace:"nowrap" }}>{historyDateLabel(h.ts)}</span>
+                        </div>
+                        {copiedIdx===i && <span role="status" style={{ fontSize:11, fontWeight:600, color:ACCENT, paddingLeft:28 }}>Copied</span>}
                       </div>
-                      {h.kind==="convert" ? (
-                        <div style={{ minWidth:0, textAlign:"right" }}>
-                          <div style={{ fontSize:13, color:TEXT_BLACK, lineHeight:1.2, fontWeight:CALC_HISTORY_FONT_WEIGHT, wordBreak:"break-word" }}>
-                            {renderExpressionText(h.expr, {fontWeight:CALC_HISTORY_FONT_WEIGHT}, {fontWeight:CALC_HISTORY_FONT_WEIGHT})}
-                          </div>
-                          <div style={{ fontSize:15, color:TEXT_BLACK, lineHeight:1.35, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginTop:4, wordBreak:"break-word" }}>
-                            <span style={{ color:TEXT_MUTED, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginRight:4 }}>=</span>
-                            {renderExpressionText(h.result, {fontWeight:CALC_HISTORY_FONT_WEIGHT}, {fontWeight:CALC_HISTORY_FONT_WEIGHT})}
-                          </div>
+                      <div style={{ minWidth:0, textAlign:"right" }}>
+                        <div style={{ fontSize:12, color:TEXT_BLACK, lineHeight:isConvert?1.2:1.15, fontWeight:CALC_HISTORY_FONT_WEIGHT, wordBreak:"break-word" }}>
+                          {renderExpressionText(h.expr, histStyle, histStyle)}
                         </div>
-                      ) : (
-                        <div style={{ minWidth:0, textAlign:"right" }}>
-                          <div style={{ fontSize:12, color:TEXT_BLACK, lineHeight:1.15, fontWeight:CALC_HISTORY_FONT_WEIGHT, wordBreak:"break-word" }}>{renderExpressionText(h.expr, {fontWeight:CALC_HISTORY_FONT_WEIGHT}, {fontWeight:CALC_HISTORY_FONT_WEIGHT})}</div>
-                          <div style={{ fontSize:18, fontWeight:CALC_HISTORY_FONT_WEIGHT, color:TEXT_BLACK, lineHeight:1.25, marginTop:2 }}>
-                            <span style={{ color:TEXT_MUTED, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginRight:4 }}>=</span>{renderExpressionText(h.result, {fontWeight:CALC_HISTORY_FONT_WEIGHT}, {fontWeight:CALC_HISTORY_FONT_WEIGHT})}
-                          </div>
+                        <div style={{ fontSize:isConvert?15:18, color:TEXT_BLACK, lineHeight:isConvert?1.35:1.25, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginTop:isConvert?4:2, wordBreak:"break-word" }}>
+                          <span style={{ color:TEXT_MUTED, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginRight:4 }}>=</span>
+                          {renderExpressionText(h.result, histStyle, histStyle)}
                         </div>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  </button>
+                  );
+                })}
               </div>
           }
           {showDeleteConfirm && (
-            <div style={{ position:"absolute", inset:0, background:"rgba(0,0,0,0.68)", display:"flex", alignItems:"center", justifyContent:"center", padding:22, zIndex:20 }}>
-              <div style={{ width:"100%", maxWidth:360, background:"#fff", borderRadius:18, padding:"28px 22px 22px", textAlign:"center", boxShadow:"0 16px 40px rgba(0,0,0,0.22)" }}>
-                <div style={{ fontSize:20, fontWeight:900, color:TEXT_BLACK, marginBottom:16 }}>DELETE ALL</div>
-                <div style={{ fontSize:15, color:TEXT_BLACK, lineHeight:1.4, marginBottom:24 }}>Are you sure you want to DELETE ALL?</div>
-                <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
-                  <button onClick={()=>setShowDeleteConfirm(false)}
-                    style={{ height:52, border:"none", borderRadius:26, background:"#E5E7EB", color:TEXT_MUTED, fontSize:16, fontWeight:900, cursor:"pointer" }}>CANCEL</button>
-                  <button onClick={()=>{ setHistory([]); setShowDeleteConfirm(false); }}
-                    style={{ height:52, border:"none", borderRadius:26, background:TEXT_BLACK, color:"#fff", fontSize:16, fontWeight:900, cursor:"pointer" }}>DELETE ALL</button>
-                </div>
+            <BottomSheet title="CLEAR HISTORY" onClose={()=>setShowDeleteConfirm(false)}>
+              <p className="sheet-description">All saved calculations will be deleted from this device.</p>
+              <div className="sheet-actions">
+                <button type="button" onClick={()=>setShowDeleteConfirm(false)}>CANCEL</button>
+                <button type="button" className="destructive" onClick={()=>{setHistory([]);setShowDeleteConfirm(false);historyBack.current?.focus();}}>CLEAR HISTORY</button>
               </div>
-            </div>
+            </BottomSheet>
           )}
         </div>
       )}
 
       {/* Automatic conversion sheet for a single unit value */}
       {conversionSheet && (
-        <div style={{ position:"fixed", inset:0, zIndex:800, display:"flex", alignItems:"flex-end", justifyContent:"center" }}>
-          <button
-            type="button"
-            aria-label="Close conversion"
-            onClick={()=>setConversionSheet(null)}
-            style={{ position:"absolute", inset:0, width:"100%", height:"100%", border:"none", background:"rgba(15,23,42,0.56)", cursor:"default" }}
-          />
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="conversion-sheet-title"
-            style={{ position:"relative", width:"100%", maxWidth:520, background:"#FFFFFF", borderRadius:"24px 24px 0 0", padding:"14px 16px calc(14px + env(safe-area-inset-bottom))", boxShadow:"0 -18px 48px rgba(15,23,42,0.18)" }}
-          >
-            <div style={{ display:"grid", gridTemplateColumns:"52px 1fr 52px", alignItems:"center", marginBottom:8 }}>
-              <span aria-hidden="true" />
-              <h2 id="conversion-sheet-title" style={{ margin:0, textAlign:"center", color:TEXT_MUTED, fontSize:14, fontWeight:CALC_FONT_WEIGHT }}>Convert</h2>
-              <button
-                type="button"
-                aria-label="Done"
-                onClick={()=>setConversionSheet(null)}
-                style={{ border:"none", background:"transparent", color:CALC_BLUE, cursor:"pointer", padding:"6px 0", display:"flex", justifyContent:"center" }}
-              >
-                <Check size={18} weight="bold"/>
-              </button>
-            </div>
-            <div style={{ textAlign:"center", fontSize:20, fontWeight:CALC_FONT_WEIGHT, color:TEXT_BLACK, minHeight:32, lineHeight:"32px", marginBottom:8 }}>
-              {renderExpressionText(conversionSheet.source, {color:CALC_BLUE,fontSize:"0.62em",fontWeight:CALC_FONT_WEIGHT})}
+        <BottomSheet title="UNIT CONVERSION"
+          headerAction={<button type="button" className="sheet-header-action" onClick={()=>setConversionSheet(null)}>DONE</button>}
+          onClose={()=>setConversionSheet(null)}>
+            <div style={{ textAlign:"center", fontSize:20, fontWeight:CALC_FONT_WEIGHT, color:TEXT_BLACK, minHeight:32, lineHeight:"32px", marginBottom:8, overflowWrap:"anywhere" }}>
+              {renderExpressionText(conversionSheet.source, {color:TEXT_BLACK,fontSize:"0.62em"})}
             </div>
             <div style={{ display:"grid", gap:6 }}>
               {conversionSheet.rows.map(row=>(
-                <div key={row.unit} style={{ minHeight:40, display:"grid", gridTemplateColumns:"28px 1fr", alignItems:"center", borderRadius:10, padding:"0 12px", background:"#F3F5F7" }}>
+                <div key={row.unit} style={{ minHeight:44, display:"grid", gridTemplateColumns:"24px minmax(0,1fr)", alignItems:"center", borderRadius:12, padding:"8px 14px", background:PAGE_BG }}>
                   <span style={{ color:TEXT_MUTED, fontSize:14 }}>=</span>
-                  <div style={{ textAlign:"right", color:TEXT_BLACK, fontSize:19, fontWeight:CALC_FONT_WEIGHT, whiteSpace:"nowrap" }}>
-                    {renderExpressionText(row.value, {color:CALC_BLUE,fontSize:"0.62em",fontWeight:CALC_FONT_WEIGHT})}
-                    <span style={{ color:CALC_BLUE, fontSize:"0.62em", fontWeight:CALC_FONT_WEIGHT, marginLeft:2 }}>{row.unit}</span>
+                  <div style={{ minWidth:0, textAlign:"right", color:TEXT_BLACK, fontSize:18, fontWeight:CALC_FONT_WEIGHT, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere", wordBreak:"break-word" }}>
+                    {renderExpressionText(row.value, {color:TEXT_BLACK,fontSize:"0.62em"})}
+                    <span style={{ color:TEXT_BLACK, fontSize:"0.62em", fontWeight:CALC_FONT_WEIGHT, marginLeft:2 }}>{row.unit}</span>
                   </div>
                 </div>
               ))}
             </div>
-          </section>
-        </div>
+        </BottomSheet>
       )}
 
+      {!showHistory && (mode==='time' ? <TimeCalculator s={timeState} dispatch={handleTimeAction} Button={CalcButton} keyStyles={CALC_KEY} displayStyle={CALC_DISPLAY_STYLE} toolbar={displayToolbar}/> : <>
       {/* Display */}
-      <div className="calc-display" style={{ background:"#FFFFFF", borderRadius:14, border:"1.5px solid #E8E8E8", padding:"16px 18px", boxShadow:"0 1px 4px rgba(0,0,0,0.06)", flex:"1 1 auto", minHeight:"var(--calc-display-min-height, 150px)", display:"flex", flexDirection:"column", justifyContent:"space-between" }}>
+      <div data-tour="calc-display" className="calc-display" style={CALC_DISPLAY_STYLE}>
+        <div>
+          {displayToolbar}
 
-      {/* Top row: history button and expression */}
+      {/* Expression below the shared History/mode toolbar */}
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", minWidth:0 }}>
-          <button aria-label="Open history" onClick={()=>setShowHistory(v=>!v)} style={{ background:"none", border:"none", cursor:"pointer", padding:"2px 4px", lineHeight:1, display:"flex", alignItems:"center", flexShrink:0 }}>
-            <svg width="22" height="22" viewBox="-2 -2 22 22" fill="none">
-              <circle cx="9" cy="9" r="7.5" stroke={TEXT_BLACK} strokeWidth="1.4"/>
-              <line x1="9" y1="4.5" x2="9" y2="9" stroke={TEXT_BLACK} strokeWidth="1.4" strokeLinecap="round"/>
-              <line x1="9" y1="9" x2="12.5" y2="11" stroke={TEXT_BLACK} strokeWidth="1.4" strokeLinecap="round"/>
-            </svg>
-          </button>
           <div style={{ flex:1, minWidth:0, textAlign:"right", marginLeft:4 }}>
-            {!calc.isResult && exprStr && (
-              <div style={{ fontSize:14, color:TEXT_MUTED, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", lineHeight:1.4, fontWeight:CALC_FONT_WEIGHT, maxWidth:"100%" }}>
-                {renderExpressionText(exprStr, {color:CALC_BLUE_MUTED})}
-              </div>
-            )}
-            {calc.isResult && exprStr && calc.tokens.length > 1 && (
-              <div style={{ fontSize:14, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", maxWidth:"100%" }}>
-                {renderExpressionText(exprStr, {color:CALC_BLUE_MUTED})}
+            {exprStr && (!calc.isResult || calc.tokens.length > 1) && (
+              <div style={{ fontSize:17, color:TEXT_MUTED, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", lineHeight:1.4, fontWeight:CALC_FONT_WEIGHT, maxWidth:"100%" }}>
+                {renderExpressionText(exprStr, {color:ACCENT_MUTED})}
               </div>
             )}
           </div>
         </div>
 
+        </div>
         {/* Bottom row: current input, preview, or result */}
-        <div style={{ textAlign:"right" }}>
+        <div className="regular-readout" aria-live="polite" aria-atomic="true" style={{ textAlign:"right" }}>
           {convertDisplay && (
-            <div style={{ fontSize:26, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT }}>{renderExpressionText(convertDisplay, {color:CALC_BLUE,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT})}</div>
+            <div style={{ fontSize:31, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT }}>{renderExpressionText(convertDisplay, {fontSize:"0.6em"})}</div>
           )}
           {/* After equals: result */}
           {calc.isResult && calc.result && (
             <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end" }}>
-              <div style={{ fontSize:26, fontWeight:CALC_FONT_WEIGHT, color:calc.result.neg?"#DC2626":TEXT_BLACK, lineHeight:1.1, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", maxWidth:"100%" }}>
-                {calc.result.type==="scalar"
-                  ? calc.result.v.toLocaleString(undefined,{maximumFractionDigits:10})
-                  : calc.result.type==="length"
-                    ? renderExpressionText(fmtLengthStr(calc.result), {color:CALC_BLUE,fontSize:"0.6em",fontWeight:CALC_FONT_WEIGHT})
-                    : fmtHM(calc.result)}
+              <div style={{ fontSize:"clamp(36px, 13.2vw, 58px)", fontWeight:CALC_FONT_WEIGHT, letterSpacing:"-0.03em", fontVariantNumeric:"tabular-nums", color:(calc.result.neg || calc.result.v < 0)?SEMANTIC_RED:TEXT_BLACK, lineHeight:1.1, overflowWrap:"anywhere", maxWidth:"100%" }}>
+                {renderCalcValue(calc.result)}
+              </div>
+            </div>
+          )}
+          {calc.isResult && !calc.result && (
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end" }}>
+              <div role="alert" style={{ fontSize:24, fontWeight:CALC_FONT_WEIGHT, color:SEMANTIC_RED, lineHeight:1.1 }}>
+                Invalid calculation
               </div>
             </div>
           )}
           {/* After an operator: small gray preview */}
           {!calc.isResult && runningPreview && (
-            <div style={{ fontSize:14, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"nowrap" }}>
-              {runningPreview.type==="scalar"
-                ? runningPreview.v.toLocaleString(undefined,{maximumFractionDigits:10})
-                : runningPreview.type==="length"
-                  ? renderExpressionText(fmtLengthStr(runningPreview), {color:CALC_BLUE_MUTED,fontSize:"0.6em"})
-                  : <><span>{runningPreview.neg?"-":""}{runningPreview.h.toLocaleString()}</span>
-                    <span style={{color:CALC_BLUE_MUTED,fontSize:"0.6em"}}>hour</span>
-                    <span style={{marginLeft:4}}>{pad(runningPreview.m)}</span>
-                    <span style={{color:CALC_BLUE_MUTED,fontSize:"0.6em"}}>min</span></>
-              }
+            <div style={{ fontSize:17, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"nowrap" }}>
+              {renderCalcValue(runningPreview, { gap:4, negColor:"inherit" })}
             </div>
           )}
           {/* Current entry: large current value (shown whether or not a running preview is above it) */}
           {!calc.isResult && liveStr && (
-            <div style={{ fontSize:26, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT, lineHeight:1.1 }}>
-              {liveStr.split(/(hour|min|inch|ft|cm|%)/).map((part,i)=>
-                part==="hour"||part==="min"||part==="inch"||part==="ft"||part==="cm"||part==="%"
-                  ? <span key={i} style={{color:CALC_BLUE,fontWeight:CALC_FONT_WEIGHT,fontSize:"0.6em"}}>{part}</span>
-                  : part
-              )}
+            <div style={{ fontSize:31, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT, lineHeight:1.1 }}>
+              {renderExpressionText(liveStr, {fontSize:"0.6em"})}
             </div>
           )}
-          {/* Empty state */}
+          {!calc.isResult && !convertDisplay && !liveStr && !exprStr && <span className="calc-placeholder">0</span>}
         </div>
       </div>
 
       {/* Keypad */}
-      <div className="calc-keypad" style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:"var(--calc-key-gap, 8px)" }}>
-        {/* Row 1: AC  %  ↺  ⌫ */}
-        <CalcButton label="AC" ariaLabel="All clear" action={{type:"CLEAR"}} dispatch={dispatch} {...CALC_KEY.clear} />
-        <CalcButton label="%"  action={{type:"PERCENT"}} dispatch={dispatch} {...CALC_KEY.unit} />
-        <CalcButton ariaLabel="Convert unit" label={
-          <svg width="28" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <path d="M4.5 10.5H9.2C12.1 10.5 13.8 12.2 15.6 16C17.4 19.8 19.5 21.5 23.6 21.5H26.7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/>
-            <path d="M24.4 18.1L28 21.5L24.4 24.9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M4.5 21.5H9.2C12.1 21.5 13.8 19.8 15.6 16C17.4 12.2 19.5 10.5 23.6 10.5H26.7" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/>
-            <path d="M24.4 7.1L28 10.5L24.4 13.9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        } action={null} dispatch={dispatch} {...CALC_KEY.unit} onClick={handleConvert} />
-        <CalcButton label="⌫" ariaLabel="Backspace" action={{type:"BACKSPACE"}} dispatch={dispatch} {...CALC_KEY.clear} fs={30} fw={400} />
-        <CalcButton label="inch" action={{type:"INCH"}} dispatch={dispatch} {...CALC_KEY.unit} />
-        <CalcButton label="ft"   action={{type:"FT"}} dispatch={dispatch} {...CALC_KEY.unit} />
+      <div className="calc-keypad regular-keypad" role="group" aria-label="Normal calculator keypad">
+        <CalcButton label="AC" ariaLabel="Clear calculation" action={{type:"CLEAR"}} dispatch={dispatch} {...CALC_KEY.clear} />
+        <CalcButton label="%" action={{type:"PERCENT"}} dispatch={dispatch} {...CALC_KEY.unit} />
+        <CalcButton label="cm" action={{type:"LENGTH",unit:"cm"}} dispatch={dispatch} {...CALC_KEY.unit} />
+        <CalcButton label="⌫" ariaLabel="Backspace" action={{type:"BACKSPACE"}} dispatch={dispatch} {...CALC_KEY.back} />
         <CalcButton label="hour" action={{type:"HOUR"}} dispatch={dispatch} {...CALC_KEY.unit} />
-        <CalcButton label="min"  action={{type:"MIN"}} dispatch={dispatch} {...CALC_KEY.unit} />
-        {/* Rows 3-6: numbers and operators */}
-        <CalcButton label="7" action={{type:"DIGIT",d:"7"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="8" action={{type:"DIGIT",d:"8"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="9" action={{type:"DIGIT",d:"9"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="÷" action={{type:"OP",op:"÷"}} dispatch={dispatch} {...CALC_KEY.operator} />
-        <CalcButton label="4" action={{type:"DIGIT",d:"4"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="5" action={{type:"DIGIT",d:"5"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="6" action={{type:"DIGIT",d:"6"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="×" action={{type:"OP",op:"×"}} dispatch={dispatch} {...CALC_KEY.operator} />
-        <CalcButton label="1" action={{type:"DIGIT",d:"1"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="2" action={{type:"DIGIT",d:"2"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="3" action={{type:"DIGIT",d:"3"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="−" action={{type:"OP",op:"-"}} dispatch={dispatch} {...CALC_KEY.operator} />
+        <CalcButton label="min" action={{type:"MIN"}} dispatch={dispatch} {...CALC_KEY.unit} />
+        <CalcButton label="inch" action={{type:"LENGTH",unit:"inch"}} dispatch={dispatch} {...CALC_KEY.unit} />
+        <CalcButton label="ft" action={{type:"LENGTH",unit:"ft"}} dispatch={dispatch} {...CALC_KEY.unit} />
+        {[
+          [["7","8","9"], "÷", "÷"],
+          [["4","5","6"], "×", "×"],
+          [["1","2","3"], "−", "-"],
+        ].map(([digits,label,op])=><React.Fragment key={op}>
+          {digits.map(d=><CalcButton key={d} label={d} action={{type:"DIGIT",d}} dispatch={dispatch} {...CALC_KEY.number} />)}
+          <CalcButton label={label} action={{type:"OP",op}} dispatch={dispatch} {...CALC_KEY.operator} />
+        </React.Fragment>)}
         <CalcButton label="." action={{type:"DIGIT",d:"."}} dispatch={dispatch} {...CALC_KEY.number} />
         <CalcButton label="0" action={{type:"DIGIT",d:"0"}} dispatch={dispatch} {...CALC_KEY.number} />
-        <CalcButton label="=" action={null} dispatch={dispatch} {...CALC_KEY.operator} onClick={handleEquals} />
+        <CalcButton label="=" onClick={handleEquals} {...CALC_KEY.equals} />
         <CalcButton label="+" action={{type:"OP",op:"+"}} dispatch={dispatch} {...CALC_KEY.operator} />
       </div>
 
-      {/* Reserved for a future ad bar — fixed 1.5cm regardless of device */}
-      <div className="calc-ad-space" aria-hidden="true" />
+      </>)}
 
     </div>
   );
@@ -1643,7 +1228,6 @@ function FlightLogTab() {
   })(); return()=>{mounted=false;}; },[]);
 
   useEffect(()=>{ const timer=setTimeout(()=>localStore.currentDraft.set(draft),220); return()=>clearTimeout(timer); },[draft]);
-  useEffect(()=>{ const sync=()=>syncDraftsToCloud(drafts).then(result=>{if(result.synced)setNotice("Synced just now");}).catch(()=>{}); window.addEventListener("online",sync); return()=>window.removeEventListener("online",sync); },[drafts]);
 
   const update=(key,value)=>setDraft(current=>({...current,[key]:toFlightLogUppercase(value),updatedAt:new Date().toISOString(),syncStatus:"local"}));
   const clearExampleOnFocus=(key,example)=>setDraft(current=>{
@@ -1657,7 +1241,6 @@ function FlightLogTab() {
     setDraft(item);
     await Promise.all([localStore.drafts.set(next),localStore.currentDraft.set(item)]);
     setNotice("Saved on this device");
-    syncDraftsToCloud(next).then(result=>result.synced&&setNotice("Saved · Synced just now")).catch(()=>{});
   };
   const clearDraft=async()=>{
     const next=emptyFlightLogDraft();
@@ -1711,93 +1294,70 @@ function FlightLogTab() {
 // Re-attach a "log" entry to TABS and its render line in App() to bring this tab back later.
 
 // ─── Fuel Density Converter ───────────────────────────────────────────────────
-// g/cm3 x [3.78533/0.4539] = lbs/gal
-const FUEL_DENSITY_FACTOR = 3.78533 / 0.4539;
-
 const MASS_UNITS = { gcm3:{ label:"g/cm³", placeholder:"0.800" }, kgm3:{ label:"kg/m³", placeholder:"800.0" } };
 const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
-// 1 g/cm³ = 1000 kg/m³
-const toGcm3 = (value, unit) => {
-  const n = parseFloat(value);
-  if (!Number.isFinite(n)) return null;
-  return unit==="kgm3" ? n/1000 : n;
-};
-const fromGcm3ToUnit = (gcm3, unit) => unit==="kgm3" ? (gcm3*1000).toFixed(1) : gcm3.toFixed(3);
 
 function FuelDensityTab() {
-  const [massUnit, setMassUnit] = useState(()=>localStorage.getItem(FUEL_MASS_UNIT_STORAGE_KEY)==="kgm3"?"kgm3":"gcm3");
-  const [massValue, setMassValue] = useState("");
-  const [lbsgal, setLbsgal] = useState("");
-  const [showUnitPicker, setShowUnitPicker] = useState(false);
-  const unitPickerRef = useRef(null);
-
-  useEffect(() => {
-    if (!showUnitPicker) return;
-    const closeOnOutside = (e) => {
-      if (unitPickerRef.current && !unitPickerRef.current.contains(e.target)) setShowUnitPicker(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutside);
-    return () => document.removeEventListener("pointerdown", closeOnOutside);
-  }, [showUnitPicker]);
-
-  const fromMass = (value) => {
-    setMassValue(value);
-    const gcm3 = toGcm3(value, massUnit);
-    setLbsgal(gcm3!==null ? (gcm3 * FUEL_DENSITY_FACTOR).toFixed(2) : "");
-  };
-  const fromLbsgal = (value) => {
-    setLbsgal(value);
-    const n = parseFloat(value);
-    const gcm3 = Number.isFinite(n) ? n / FUEL_DENSITY_FACTOR : null;
-    setMassValue(gcm3!==null ? fromGcm3ToUnit(gcm3, massUnit) : "");
-  };
+  const [massUnit, setMassUnit] = useState(()=>readStorage(FUEL_MASS_UNIT_STORAGE_KEY)==="kgm3"?"kgm3":"gcm3");
+  const [entry, setEntry] = useState({value:"", unit:massUnit});
+  const {massValue, lbsgal, error} = fuelDensityFields(entry.value, entry.unit, massUnit);
   const selectUnit = (unit) => {
-    setShowUnitPicker(false);
     if (unit===massUnit) return;
-    const gcm3 = toGcm3(massValue, massUnit);
     setMassUnit(unit);
-    setMassValue(gcm3!==null ? fromGcm3ToUnit(gcm3, unit) : "");
-    localStorage.setItem(FUEL_MASS_UNIT_STORAGE_KEY, unit);
+    writeStorage(FUEL_MASS_UNIT_STORAGE_KEY, unit);
   };
-
-  return (
-    <div>
-      <div ref={unitPickerRef} style={{ width:"100%", boxSizing:"border-box", background:NEUTRAL_ACCENT.bg, border:`1.5px solid ${NEUTRAL_ACCENT.border}`, borderRadius:12, marginBottom:20, boxShadow:"0 2px 5px rgba(0,0,0,0.16), inset 0 0 0 1px rgba(0,0,0,0.04)", overflow:"hidden" }}>
-        <button type="button" onClick={()=>setShowUnitPicker(v=>!v)} aria-expanded={showUnitPicker} aria-label="Choose mass unit" style={{ width:"100%", height:50, boxSizing:"border-box", border:"none", background:"transparent", padding:"0 16px", display:"flex", justifyContent:"space-between", alignItems:"center", fontFamily:"inherit", cursor:"pointer" }}>
-          <span style={{ fontSize:22, fontWeight:800, color:NEUTRAL_ACCENT.color, letterSpacing:"0.005em" }}>Fuel Density</span>
-          <span style={{ display:"flex", alignItems:"center", gap:4, fontSize:12, color:TEXT_BLACK, fontWeight:600, whiteSpace:"nowrap" }}>
-            {MASS_UNITS[massUnit].label} ↔ lbs/gal
-            {showUnitPicker?<CaretUp size={21} weight="bold"/>:<CaretDown size={21} weight="bold"/>}
-          </span>
+  const clearFuel = () => setEntry({ unit:massUnit, value:"" });
+  const fieldStyle = {...IS, background:SURFACE, border:"none", borderRadius:0, fontSize:28, fontWeight:400, letterSpacing:"-0.02em", padding:"12px 14px", flex:"1 1 auto", minWidth:0};
+  const renderFieldRow = ({ id, value, placeholder, invalid, clearLabel, onValue }) => (
+    <div className="fuel-field-row">
+      <input className="fuel-input" id={id} enterKeyHint="done" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
+        aria-invalid={invalid} aria-describedby={error ? "fuel-error" : undefined} style={fieldStyle} inputMode="decimal"
+        placeholder={entry.value ? "—" : placeholder} value={value} onChange={e=>onValue(e.target.value)} />
+      {entry.value && (
+        <button type="button" className="fuel-clear" aria-label={clearLabel} onPointerDown={e=>e.preventDefault()} onClick={clearFuel}>
+          <X size={16} weight="bold" />
         </button>
-        {showUnitPicker&&<div style={{ borderTop:"1px solid #E1E3E8" }}>
-          {Object.entries(MASS_UNITS).map(([unit,info])=>(
-            <button key={unit} type="button" onClick={()=>selectUnit(unit)} style={{ width:"100%", boxSizing:"border-box", display:"flex", alignItems:"center", justifyContent:"space-between", padding:"12px 16px", border:"none", borderTop:unit==="kgm3"?"1px solid #E5E5EA":"none", background:unit===massUnit?"#F2F2F7":"#FFFFFF", fontFamily:"inherit", fontSize:14, fontWeight:600, color:TEXT_BLACK, cursor:"pointer" }}>
-              {info.label}
-              {unit===massUnit&&<Check size={16} weight="bold"/>}
-            </button>
-          ))}
-        </div>}
+      )}
+    </div>
+  );
+  // Same layout as MEL / NEF·MOI: black-bar card → black arrow → orange-bar card.
+  return (
+    <div data-tour="fuel-card" style={{ marginTop:6 }}>
+      <div className="section-card">
+        <div className="section-bar">
+          <label htmlFor="fuel-metric">DENSITY</label>
+          <SegmentedPill
+            label="Fuel density unit"
+            className="calc-mode-pill date-mode-pill unit-pill"
+            value={massUnit}
+            onChange={selectUnit}
+            options={Object.entries(MASS_UNITS).map(([value, info]) => ({ value, label: info.label }))}
+          />
+        </div>
+        {renderFieldRow({
+          id:"fuel-metric", value:massValue, placeholder:MASS_UNITS[massUnit].placeholder,
+          invalid:!!error && entry.unit!=="lbsgal", clearLabel:"Clear metric density",
+          onValue:v=>setEntry({unit:massUnit,value:v}),
+        })}
       </div>
-      <div>
-        <div style={{ fontSize:18, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.03em", marginBottom:6 }}>{MASS_UNITS[massUnit].label}</div>
-        <input className="fuel-input" style={{...IS, background:"#FFFFFF"}} inputMode="decimal" placeholder={MASS_UNITS[massUnit].placeholder} value={massValue} onChange={e=>fromMass(e.target.value)} />
+      <SectionConnector Icon={ArrowsDownUp} />
+      <div className="section-card">
+        <div className="section-bar due">
+          <label htmlFor="fuel-us">lb/US gal</label>
+        </div>
+        {renderFieldRow({
+          id:"fuel-us", value:lbsgal, placeholder:"6.68",
+          invalid:!!error && entry.unit==="lbsgal", clearLabel:"Clear US gallon density",
+          onValue:v=>setEntry({unit:"lbsgal",value:v}),
+        })}
       </div>
-      <div style={{ display:"flex", justifyContent:"center", margin:"10px 0" }}>
-        <span style={{ width:34, height:34, borderRadius:"50%", background:"transparent", display:"grid", placeItems:"center", color:TEXT_BLACK }}>
-          <ArrowsDownUp size={18} weight="bold" />
-        </span>
-      </div>
-      <div>
-        <div style={{ fontSize:18, fontWeight:700, color:TEXT_BLACK, letterSpacing:"0.03em", marginBottom:6 }}>lbs/gal</div>
-        <input className="fuel-input" style={{...IS, background:"#FFFFFF"}} inputMode="decimal" placeholder="6.67" value={lbsgal} onChange={e=>fromLbsgal(e.target.value)} />
-      </div>
+      {error && <p id="fuel-error" className="field-error" role="status">{error}</p>}
     </div>
   );
 }
 
 const TABS=[
-  {id:"actime", label:"Calc."},
+  {id:"actime", label:"Calc"},
   {id:"mel",    label:"MEL"},
   {id:"moi",    label:"NEF·MOI"},
   {id:"fuel",   label:"Fuel"},
@@ -1805,6 +1365,7 @@ const TABS=[
 const TAB_IDS = TABS.map(t=>t.id);
 const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
+const APP_VERSION = "1.0.0";
 
 
 function FieldEditor({ label, value, onChange, onFocus, multiline=false, placeholder }) {
@@ -1834,225 +1395,534 @@ function LogHistoryIcon({ size=22 }) {
   </span>;
 }
 
-const AUTH_PROVIDERS = [
-  {id:"google",label:"Google",Icon:FcGoogle},
-  {id:"apple",label:"Apple",Icon:SiApple,color:TEXT_BLACK},
+const GUIDE_STEPS = [
+  {
+    id: "header-clocks",
+    tab: "actime",
+    target: "header-clocks",
+    radius: 12,
+    pad: 6,
+    badge: "Header · UTC & Local Time",
+    title: "Live UTC & Local Time",
+    desc: "Tap the clock badges to choose which times to show, or use the arrow to search by city, country or airport code. Switch UTC or local date basis on START DATE or in the menu.",
+  },
+  {
+    id: "calc-display",
+    tab: "actime",
+    target: "calc-display",
+    radius: 14,
+    pad: 6,
+    badge: "Calc · Time Display",
+    title: "Hours & Minutes",
+    desc: "Time mode reads 130 as 1:30 and 45 as 0:45. Minutes above 59 carry into hours: 175 becomes 2:15. Results are durations, so hours can exceed 24.",
+  },
+  {
+    id: "calc-units",
+    tab: "actime",
+    target: "calc-units",
+    radius: 14,
+    pad: 6,
+    badge: "Calc · Mode & History",
+    title: "Time or Normal",
+    desc: "Choose Time for durations or Normal for arithmetic and unit conversions. Tap the clock to see recent calculations.",
+  },
+  {
+    id: "mel-cats",
+    tab: "mel",
+    target: "mel-cats",
+    radius: 20,
+    pad: 6,
+    badge: "MEL · All Categories",
+    title: "MEL Due Dates",
+    desc: "One start date shows every category: A (tap to set days), B (3d), C (10d), and D (120d). Tap a row to highlight it. Deadlines stay exact at 23:59 across DST transitions.",
+  },
+  {
+    id: "moi-card",
+    tab: "moi",
+    target: "moi-card",
+    radius: 20,
+    pad: 6,
+    badge: "NEF·MOI · Calendar Days",
+    title: "NEF·MOI Due Date",
+    desc: "Counts the NEF·MOI interval in calendar days from the start date. The deadline is 23:59 in the UTC or local basis selected on START DATE.",
+  },
+  {
+    id: "fuel-card",
+    tab: "fuel",
+    target: "fuel-card",
+    radius: 14,
+    pad: 8,
+    badge: "Fuel · Two-Way Converter",
+    title: "Fuel Density Conversion",
+    desc: "Enter a value in either field. Use g/cm³ or kg/m³ on the DENSITY bar to switch metric units; the lower card converts to lb/US gal.",
+  },
+  {
+    id: "menu-btn",
+    tab: "actime",
+    target: "menu-btn",
+    radius: 10,
+    pad: 8,
+    badge: "Menu · Support & Legal",
+    title: "Support & Legal",
+    desc: "Open the menu to switch calculators, set the date basis, get support, read the policies or send feedback.",
+  },
 ];
 
-function AccountPanel({ account, onAccountChange, onClose }) {
-  const [lastProvider,setLastProvider]=useState(null);
-  const [notice,setNotice]=useState("");
-  const [authMode,setAuthMode]=useState("signin");
-  const [email,setEmail]=useState("");
-  const [password,setPassword]=useState("");
-  const [showPassword,setShowPassword]=useState(false);
-  const [submitting,setSubmitting]=useState(false);
-
-  useEffect(()=>{ let mounted=true; Promise.all([localStore.authMeta.get(),getSignedInAccount()]).then(async([meta,cloudAccount])=>{
-    if(!mounted)return;
-    setLastProvider(meta?.provider||null);
-    if(!account&&cloudAccount){await localStore.account.set(cloudAccount);onAccountChange(cloudAccount);}
-  }).catch(()=>{}); return()=>{mounted=false;}; },[]);
-  useEffect(()=>observeSignedInAccount(onAccountChange),[onAccountChange]);
-
-  const beginOAuth=async(provider)=>{
-    setNotice("");
-    setLastProvider(provider);
-    await localStore.authMeta.set({provider,lastUsedAt:new Date().toISOString()});
-    try { await signInWithOAuth(provider); }
-    catch(error){ setNotice(error.message||"Unable to open the login service."); }
+function measureTourTarget(targetName, pad = 6) {
+  if (typeof document === "undefined") return null;
+  const nodes = [...document.querySelectorAll(`[data-tour="${targetName}"]`)];
+  const rects = nodes
+    .map((node) => node.getBoundingClientRect())
+    .filter((rect) => rect.width > 0 && rect.height > 0);
+  if (!rects.length) return null;
+  const left = Math.min(...rects.map((r) => r.left)) - pad;
+  const top = Math.min(...rects.map((r) => r.top)) - pad;
+  const right = Math.max(...rects.map((r) => r.right)) + pad;
+  const bottom = Math.max(...rects.map((r) => r.bottom)) + pad;
+  const vw = window.innerWidth || 390;
+  const vh = window.innerHeight || 844;
+  const clampedLeft = Math.max(4, left);
+  const clampedTop = Math.max(4, top);
+  const clampedWidth = Math.max(24, Math.min(vw - 8, right) - clampedLeft);
+  const clampedHeight = Math.max(24, Math.min(vh - 8, bottom) - clampedTop);
+  return {
+    node: nodes[0],
+    left: clampedLeft,
+    top: clampedTop,
+    width: clampedWidth,
+    height: clampedHeight,
+    right: clampedLeft + clampedWidth,
+    bottom: clampedTop + clampedHeight,
   };
-
-  const submitEmailAuth=async(event)=>{
-    event.preventDefault();
-    const normalizedEmail=email.trim().toLowerCase();
-    if(!normalizedEmail||!password){setNotice("Enter your email and password.");return;}
-    if(authMode==="signup"&&!validatePassword(password).valid){
-      setNotice("Use 8+ characters with uppercase, lowercase, number, and special character.");
-      return;
-    }
-    setSubmitting(true);setNotice("");
-    try{
-      if(authMode==="signup"){
-        await signUpWithEmail({email:normalizedEmail,password,accountType:"personal",company:null});
-        const signedUpAccount=await getSignedInAccount().catch(()=>null);
-        if(signedUpAccount){await localStore.account.set(signedUpAccount);onAccountChange(signedUpAccount);}
-        else setNotice("Check your email to confirm your account, then sign in.");
-      }else{
-        await signInWithEmail({email:normalizedEmail,password});
-        const signedInAccount=await getSignedInAccount();
-        if(signedInAccount){await localStore.account.set(signedInAccount);onAccountChange(signedInAccount);}
-      }
-    }catch(error){setNotice(error.message||"Unable to continue.");}
-    finally{setSubmitting(false);}
-  };
-
-  const sendPasswordReset=async()=>{
-    const normalizedEmail=email.trim().toLowerCase();
-    if(!normalizedEmail){setNotice("Enter your email first.");return;}
-    try{await requestPasswordReset(normalizedEmail);setNotice("Password reset instructions were sent to your email.");}
-    catch(error){setNotice(error.message||"Unable to send password reset email.");}
-  };
-
-  if(account){
-    const signedInProviderId=(account.provider||lastProvider||"").replace(/^custom:/,"");
-    const signedInProvider=AUTH_PROVIDERS.find(p=>p.id===signedInProviderId);
-    return <div className="account-panel account-signed-in">
-    <button className="panel-back" onClick={onClose}><ArrowLeft size={22}/>Account</button>
-    <div className="account-summary account-summary-primary">{signedInProvider?<signedInProvider.Icon size={38} color={signedInProvider.color}/>:<UserCircle size={38} weight="fill"/>}<div><strong>{account.email||"SIGNED-IN ACCOUNT"}</strong><span>Flight log sync is enabled</span></div></div>
-    <div className="account-sync-card"><CloudCheck size={22}/><div><strong>Sync & backup</strong><span>Changes are saved locally first, then synced when data is available.</span></div></div>
-    <button className="logout-button" onClick={async()=>{try{await signOutCurrentAccount();onAccountChange(null);setNotice("Logged out on this device.");}catch(error){setNotice(error.message||"Unable to log out.");}}}><SignOut size={20}/>Log out</button>
-    {notice&&<div className="account-notice">{notice}</div>}
-  </div>;
-  }
-
-  return <div className="account-panel login-panel">
-    <button className="panel-back" onClick={onClose}><ArrowLeft size={22}/>Log in</button>
-    <p className="login-caption">Sync flight log records across your devices.</p>
-    <div className="provider-list">{AUTH_PROVIDERS.map(({id,label,Icon,color,badge})=><div className={`provider-button-wrap ${lastProvider===id?"last-used":""}`} key={id}><button className="provider-button" onClick={()=>beginOAuth(id)}><span className={`provider-icon ${id} ${badge||""}`}><Icon size={id==="google"?27:24} color={color}/></span><strong>Continue with {label}</strong></button>{lastProvider===id&&<span className="last-used-badge">LAST USED</span>}</div>)}</div>
-    <div className="login-divider"><span>{authMode==="signup"?"or create with email":"or"}</span></div>
-    <form className="email-auth-form" onSubmit={submitEmailAuth}>
-      <label className="email-auth-field"><span>Email</span><input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={email} onChange={event=>setEmail(event.target.value)} placeholder="you@example.com"/></label>
-      <label className="email-auth-field"><span className="password-label-row"><span>Password</span>{authMode==="signin"&&<button type="button" onClick={sendPasswordReset}>Forgot password?</button>}</span><span className="password-input-wrap"><input type={showPassword?"text":"password"} autoComplete={authMode==="signup"?"new-password":"current-password"} value={password} onChange={event=>setPassword(event.target.value)} placeholder="••••••••"/><button type="button" aria-label={showPassword?"Hide password":"Show password"} onClick={()=>setShowPassword(value=>!value)}>{showPassword?<EyeSlash size={19}/>:<Eye size={19}/>}</button></span></label>
-      {authMode==="signup"&&<p className="password-hint">8+ characters · uppercase · lowercase · number · special character</p>}
-      <button className="email-auth-submit" type="submit" disabled={submitting}>{submitting?"Please wait…":authMode==="signup"?"Create account":"Sign in"}</button>
-    </form>
-    <p className="auth-switch-row">{authMode==="signin"?"Don’t have an account? ":"Already have an account? "}<button type="button" onClick={()=>{setAuthMode(mode=>mode==="signin"?"signup":"signin");setNotice("");}}>{authMode==="signin"?"Sign up":"Sign in"}</button></p>
-    <p className="login-footnote">Signing in also creates your secure sync profile.</p>
-    {notice&&<div className="account-notice">{notice}</div>}
-  </div>;
 }
 
-function SideMenu({ open, onClose }) {
-  const [view,setView]=useState("home");
-  const [account,setAccount]=useState(null);
+function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
+  const [step, setStep] = useState(0);
+  const bubbleRef = useRef(null);
+  const [bubbleHeight,setBubbleHeight] = useState(196);
+  React.useLayoutEffect(()=>{
+    const bubble=bubbleRef.current;
+    if(!open || !bubble)return;
+    bubble.querySelector("h2").focus({preventScroll:true});
+    const measure=()=>setBubbleHeight(Math.ceil(bubble.getBoundingClientRect().height));
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(bubble);
+    return ()=>observer.disconnect();
+  },[open,step]);
+  const [rect, setRect] = useState(null);
+  const onSkipRef = useRef(onSkip);
+  onSkipRef.current = onSkip;
+  const onSwitchTabRef = useRef(onSwitchTab);
+  onSwitchTabRef.current = onSwitchTab;
 
-  useEffect(()=>{if(!open)return;setView("home");(async()=>{
-    const [savedAccount,cloudAccount]=await Promise.all([localStore.account.get(),getSignedInAccount().catch(()=>null)]);
-    const nextAccount=cloudAccount||savedAccount||null;
-    if(cloudAccount&&!savedAccount)await localStore.account.set(cloudAccount);
-    setAccount(nextAccount);
-  })();},[open]);
+  useEffect(() => {
+    if (!open) return;
+    setStep(0);
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onSkipRef.current?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
-  if(!open)return null;
-  const goHome=()=>setView("home");
-  const sendFeedback=()=>{
-    const subject=encodeURIComponent("Maint Tool Feedback");
-    const body=encodeURIComponent(`SIGNED-IN ACCOUNT: ${account?.email||"NOT SIGNED IN"}\n\nFEEDBACK:\n`);
-    window.location.href=`mailto:${serviceConfig.feedbackEmail||""}?subject=${subject}&body=${body}`;
+  const current = GUIDE_STEPS[step] || GUIDE_STEPS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    onSwitchTabRef.current?.(current.tab);
+
+    const updateRect = () => {
+      const measured = measureTourTarget(current.target, current.pad ?? 6);
+      if (measured) {
+        if (measured.node && typeof measured.node.scrollIntoView === "function") {
+          const vh = window.innerHeight || 844;
+          if (measured.top < 50 || measured.bottom > vh - 30) {
+            measured.node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          }
+        }
+        setRect(measured);
+      } else {
+        setRect(null);
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(updateRect);
+    const t1 = window.setTimeout(updateRect, 220);
+    const t2 = window.setTimeout(updateRect, 380);
+    window.addEventListener("resize", updateRect);
+    window.addEventListener("scroll", updateRect, true);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener("resize", updateRect);
+      window.removeEventListener("scroll", updateRect, true);
+    };
+  }, [open, step, current.tab, current.target, current.pad]);
+
+  if (!open) return null;
+
+  const isFirst = step === 0;
+  const isLast = step === GUIDE_STEPS.length - 1;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 390;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 844;
+  const bubbleWidth = Math.min(336, vw - 24);
+  const estimatedBubbleHeight = bubbleHeight;
+
+  let bubbleLeft = Math.round((vw - bubbleWidth) / 2);
+  let bubbleTop = Math.round((vh - estimatedBubbleHeight) / 2);
+  let placeBelow = true;
+  let arrowLeft = Math.round(bubbleWidth / 2 - 6);
+
+  if (rect) {
+    const spaceBelow = vh - rect.bottom - 18;
+    const spaceAbove = rect.top - 18;
+    placeBelow = spaceBelow >= estimatedBubbleHeight || spaceBelow >= spaceAbove;
+    const rawTop = placeBelow
+      ? rect.bottom + 14
+      : Math.max(12, rect.top - estimatedBubbleHeight - 14);
+    bubbleTop = Math.max(12, Math.min(vh - estimatedBubbleHeight - 12, Math.round(rawTop)));
+    const targetCenterX = rect.left + rect.width / 2;
+    bubbleLeft = Math.max(12, Math.min(vw - bubbleWidth - 12, Math.round(targetCenterX - bubbleWidth / 2)));
+    arrowLeft = Math.max(16, Math.min(bubbleWidth - 28, Math.round(targetCenterX - bubbleLeft - 6)));
+  }
+
+  return (
+    <div className="tour-root" role="dialog" aria-modal="true" aria-labelledby="tour-step-title">
+      <div className="tour-blocker" />
+      {rect ? (
+        <div
+          className="tour-spotlight"
+          aria-hidden="true"
+          style={{
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+            borderRadius: current.radius ?? 14,
+          }}
+        />
+      ) : (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(10,15,28,0.72)", zIndex: 720 }} />
+      )}
+
+      <div
+        key={current.id} ref={bubbleRef}
+        className="tour-bubble"
+        style={{ top: bubbleTop, left: bubbleLeft, width: bubbleWidth }}
+      >
+        {rect && (
+          <span
+            className={`tour-arrow ${placeBelow ? "up" : "down"}`}
+            style={{ left: arrowLeft }}
+            aria-hidden="true"
+          />
+        )}
+
+        <div className="tour-bubble-body">
+          <div className="tour-topbar">
+            <span className="tour-step-pill">{current.badge} · {step + 1}/{GUIDE_STEPS.length}</span>
+            <button
+              type="button"
+              className="tour-skip-btn"
+              onClick={onSkip}
+              aria-label="Skip quick guide"
+            >
+              Skip
+            </button>
+          </div>
+
+          <h2 tabIndex={-1} id="tour-step-title" className="tour-title">{current.title}</h2>
+          <p className="tour-desc">{current.desc}</p>
+
+          <div className="tour-controls">
+            <div className="tour-dots" role="group" aria-label="Guide steps">
+              {GUIDE_STEPS.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={idx === step}
+                  aria-label={`Step ${idx + 1}: ${item.title}`}
+                  className={`tour-dot ${idx === step ? "active" : ""}`}
+                  onClick={() => setStep(idx)}
+                />
+              ))}
+            </div>
+
+            <div className="tour-btns">
+              {!isFirst && (
+                <button
+                  type="button"
+                  className="tour-back-btn"
+                  onClick={() => setStep((s) => Math.max(0, s - 1))}
+                >
+                  Back
+                </button>
+              )}
+              <button
+                type="button"
+                className="tour-next-btn"
+                onClick={() => (isLast ? onComplete() : setStep((s) => Math.min(GUIDE_STEPS.length - 1, s + 1)))}
+              >
+                {isLast ? "Finish" : "Next →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const RETURN_TAB_KEY = "aircraftTimeReturnTab";
+const DATE_BASIS_KEY = "aircraftTimeDateBasis";
+// Read by theme.js before first paint; "auto" follows the device.
+const THEME_KEY = "aircraftTimeTheme";
+// iOS: native override so the status bar text and the band above the web view match the chosen theme (SceneDelegate.swift AppearancePlugin).
+const Appearance = registerPlugin("Appearance");
+function SupportRowContent({ Icon, label }) {
+  return (
+    <>
+      <span className="drawer-support-icon"><Icon size={16} /></span>
+      <strong className="drawer-support-label">{label}</strong>
+      <span className="drawer-support-chevron"><CaretRight size={13} weight="bold" /></span>
+    </>
+  );
+}
+
+function SupportInfoPanel({ onSendFeedback, activeTab }) {
+  const rememberTab = () => { try { sessionStorage.setItem(RETURN_TAB_KEY, activeTab); } catch {} };
+  return (
+    <div className="drawer-bottom-dock" onClick={event => { if (event.target.closest("a[href]")) rememberTab(); }}>
+      <div className="drawer-section-label">SUPPORT</div>
+      <div className="drawer-support-list">
+        <a href="support.html" className="drawer-support-item"><SupportRowContent Icon={Lifebuoy} label="Support" /></a>
+        <a href="privacy.html" className="drawer-support-item"><SupportRowContent Icon={ShieldCheck} label="Privacy policy" /></a>
+        <a href="terms.html" className="drawer-support-item"><SupportRowContent Icon={ClipboardText} label="Terms of use" /></a>
+        <button type="button" onClick={onSendFeedback} className="drawer-support-item"><SupportRowContent Icon={EnvelopeSimple} label="Feedback" /></button>
+      </div>
+      <div className="drawer-footer-meta">
+        <span>Aircraft Timer</span>
+        <span>Version {APP_VERSION}</span>
+      </div>
+    </div>
+  );
+}
+
+function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel="NEF·MOI", moiDays=240, basis, setBasis, localTz, theme, setTheme }) {
+  const onCloseRef = useRef(onClose);
+  const drawerRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  onCloseRef.current = onClose;
+  const { offset: dragX, dragging, handlers: swipeHandlers } = useSwipeDismiss({
+    axis: "left",
+    onDismiss: onClose,
+    resetKey: open,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const drawer = drawerRef.current;
+    const closeButton = closeButtonRef.current;
+    closeButton?.focus({ preventScroll: true });
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onCloseRef.current?.();
+        return;
+      }
+      trapTabFocus(event, drawer, "button:not([disabled]), a[href], input");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (keyboardNav) document.getElementById("open-navigation-menu")?.focus({ preventScroll: true });
+    };
+  }, [open]);
+
+  if (!open) return null;
+  const sendFeedback = () => {
+    const subject = encodeURIComponent("Aircraft Timer Feedback");
+    const body = encodeURIComponent(`APP VERSION: ${APP_VERSION}\n\nFEEDBACK:\n`);
+    const targetEmail = serviceConfig.feedbackEmail || "msha9163@gmail.com";
+    window.location.href = `mailto:${targetEmail}?subject=${subject}&body=${body}`;
   };
 
-  return <div className="menu-overlay">
-    <button aria-label="Close menu" onClick={onClose} className="menu-scrim"/>
-    <aside className="flight-log-drawer">
-      <header className="drawer-header"><strong>Maint Tool</strong><button onClick={onClose} aria-label="Close menu"><X size={22} weight="bold"/></button></header>
-      <div className="drawer-scroll">
-        {view==="account"?<AccountPanel account={account} onAccountChange={setAccount} onClose={goHome}/>
-        :<div className="side-home">
-          <button className="side-account-row" onClick={()=>setView("account")}><UserCircle size={30} weight="fill"/><span><strong>{account?.email||"Log in"}</strong><small>{account?"Account & device sync":"Sync flight logs across devices"}</small></span><CaretRight size={19}/></button>
-          <div className="side-menu-group">
-            <button onClick={sendFeedback}><EnvelopeSimple size={22}/><span><strong>Feedback</strong><small>Opens your device's default email app</small></span><CaretRight size={18}/></button>
+  const navItems = [
+    { id: "actime", label: "Calc", meta: "Time · Normal", Icon: Calculator },
+    { id: "mel", label: "MEL", meta: "Category A–D", Icon: CalendarBlank },
+    { id: "moi", label: moiLabel, meta: dayCountLabel(moiDays), Icon: Clock },
+    { id: "fuel", label: "Fuel", meta: "Density", Icon: Drop },
+  ];
+
+  const drawerWidth = drawerRef.current?.offsetWidth || 296;
+  const scrimOpacity = Math.max(0, Math.min(1, 1 + dragX / drawerWidth));
+
+  return (
+    <div className="menu-overlay">
+      <div className="menu-scrim" aria-hidden="true" onClick={onClose}
+        style={dragX < 0 ? { opacity: scrimOpacity, transition: dragging ? "none" : "opacity 200ms ease" } : undefined} />
+      <aside
+        className="flight-log-drawer"
+        id="navigation-menu"
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Navigation menu"
+        style={dragX < 0
+          ? { transform: `translateX(${dragX}px)`, animation: "none", transition: dragging ? "none" : "transform 200ms cubic-bezier(.22,1,.36,1)" }
+          : dragging ? { animation: "none" } : undefined}
+        {...swipeHandlers}
+      >
+        <header className="drawer-header">
+          <span className="brand-wordmark" role="img" aria-label="Aircraft Timer" style={{ height:30 }} />
+          <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close menu"><X size={20} weight="bold" /></button>
+        </header>
+        <div className="drawer-scroll">
+          <div className="drawer-settings">
+            <div className="drawer-basis-row">
+              <strong>Standard Time</strong>
+              <DateBasisPill basis={basis} setBasis={setBasis} tzLabel={localTz.label} />
+            </div>
+            <div className="drawer-basis-row">
+              <strong>Theme</strong>
+              <SegmentedPill label="Theme" className="calc-mode-pill date-mode-pill" value={theme} onChange={setTheme}
+                options={[{ value:"auto", label:"Auto" }, { value:"light", label:"Light" }, { value:"dark", label:"Dark" }]} />
+            </div>
           </div>
-          <div className="side-sync-note"><CloudCheck size={19}/><span><strong>Offline ready</strong><small>{account?"Cloud sync resumes automatically":"Logs stay saved on this device"}</small></span></div>
-        </div>}
-      </div>
-      <footer><span>Offline ready</span><span>Version {APP_VERSION}</span></footer>
-    </aside>
-  </div>;
+          <div className="drawer-section-label">TOOLS</div>
+          <nav className="drawer-nav-list" aria-label="Tools">
+            {navItems.map(({ id, label, meta, Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`drawer-nav-item${active ? " active" : ""}`}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => {
+                    onSelectTab?.(id);
+                    onClose();
+                  }}
+                >
+                  <span className="drawer-nav-icon"><Icon size={18} weight={active ? "bold" : "regular"} /></span>
+                  <strong className="drawer-nav-title">{label}</strong>
+                  <span className="drawer-nav-meta">{meta}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <SupportInfoPanel onSendFeedback={sendFeedback} activeTab={activeTab} />
+        </div>
+      </aside>
+    </div>
+  );
 }
 
 function App() {
-  const [tab,setTab]=useState("actime");
+  const [tab,setTab]=useState(()=>{
+    try {
+      const back=sessionStorage.getItem(RETURN_TAB_KEY);
+      sessionStorage.removeItem(RETURN_TAB_KEY);
+      return TAB_IDS.includes(back) ? back : "actime";
+    } catch { return "actime"; }
+  });
+  const [calcMode,setCalcMode]=useState(()=>readStorage("aircraftTimeCalcMode")==="multi"?"multi":"time");
   const [menuOpen,setMenuOpen]=useState(false);
+  const [onboardingState, setOnboardingState] = useState(readOnboardingStateSync);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const onboardingRef = useRef(onboardingState);
+  onboardingRef.current = onboardingState;
   const [slideDir,setSlideDir]=useState(0);
-  const [animKey,setAnimKey]=useState(0);
+
   const [tzActive,setTzActive]=useState({UTC:true,KST:true});
-  const [selectedTz,setSelectedTz]=useState(getSavedTz);
+  const [basis,setBasisState]=useState(()=>readStorage(DATE_BASIS_KEY)==="LOCAL"?"LOCAL":"UTC");
+  const setBasis=next=>{ setBasisState(next); writeStorage(DATE_BASIS_KEY,next); };
+  const [theme,setThemeState]=useState(()=>{ const t=readStorage(THEME_KEY); return t==="light"||t==="dark"?t:"auto"; });
+  const setTheme=next=>{ setThemeState(next); writeStorage(THEME_KEY,next); window.applyTheme?.(); };
+  useEffect(()=>{ if (Capacitor.getPlatform()==="ios") Appearance.set({ style:theme }).catch(()=>{}); },[theme]);
+  const [tzSelection,setTzSelection]=useState(getSavedTzSelection);
+  const [deviceZone,setDeviceZone]=useState(()=>resolveLocalZone("auto"));
+  const [,setCalendarMinute]=useState(()=>Math.floor(Date.now()/60000));
+  const selectedTz = resolveLocalZone(tzSelection, deviceZone);
+
+  useEffect(()=>{
+    const refreshZone = () => {
+      setDeviceZone(resolveLocalZone("auto"));
+      setCalendarMinute(Math.floor(Date.now()/60000));
+    };
+    const interval = setInterval(refreshZone, 1000);
+    window.addEventListener("focus", refreshZone);
+    document.addEventListener("visibilitychange", refreshZone);
+    return ()=>{
+      clearInterval(interval);
+      window.removeEventListener("focus", refreshZone);
+      document.removeEventListener("visibilitychange", refreshZone);
+    };
+  },[]);
   const [moiTabLabel,setMoiTabLabel]=useState("NEF·MOI");
+  const [moiTabDays,setMoiTabDays]=useState(240);
   const swipeRef = useRef({});
-  const tzOffset = findTz(selectedTz);
+  const tzOffset = liveTz(findTz(selectedTz));
 
   useEffect(() => {
-    let willShowHandle;
-    let didShowHandle;
-    let willHideHandle;
-    let didHideHandle;
-    let disposed = false;
-
-    Keyboard.setScroll({ isDisabled:true }).catch(() => {});
-
-    const registerKeyboardListeners = async () => {
-      willShowHandle = await Keyboard.addListener("keyboardWillShow", ({ keyboardHeight }) => {
-        daysKeyboardHeight = keyboardHeight;
-        window.requestAnimationFrame(() => setDaysKeyboardShift(keyboardHeight));
+    let mounted = true;
+    localStore.onboarding.get()
+      .catch(() => readOnboardingStateSync())
+      .then((storedOnboarding) => {
+        if (!mounted) return;
+        const mergedOnboarding = parseOnboardingState({
+          completed: storedOnboarding.completed || onboardingRef.current.completed,
+          skipped: storedOnboarding.skipped || onboardingRef.current.skipped,
+          seenAccounts: [...(storedOnboarding.seenAccounts || []), ...(onboardingRef.current.seenAccounts || [])],
+          updatedAt: storedOnboarding.updatedAt || onboardingRef.current.updatedAt,
+        });
+        setOnboardingState(mergedOnboarding);
+        onboardingRef.current = mergedOnboarding;
+        if (shouldTriggerFirstLaunchOnboarding(mergedOnboarding)) {
+          setGuideOpen(true);
+        }
       });
-      didShowHandle = await Keyboard.addListener("keyboardDidShow", ({ keyboardHeight }) => {
-        daysKeyboardHeight = keyboardHeight;
-        setDaysKeyboardShift(keyboardHeight);
-      });
-      willHideHandle = await Keyboard.addListener("keyboardWillHide", () => {
-        daysKeyboardHeight = 0;
-        clearDaysKeyboardShift();
-      });
-      didHideHandle = await Keyboard.addListener("keyboardDidHide", () => {
-        daysKeyboardHeight = 0;
-        activeDaysInput = null;
-        clearDaysKeyboardShift();
-      });
-
-      if (disposed) {
-        willShowHandle.remove();
-        didShowHandle.remove();
-        willHideHandle.remove();
-        didHideHandle.remove();
-      }
-    };
-
-    registerKeyboardListeners().catch(() => {});
-
     return () => {
-      disposed = true;
-      willShowHandle?.remove();
-      didShowHandle?.remove();
-      willHideHandle?.remove();
-      didHideHandle?.remove();
-      activeDaysInput = null;
-      daysKeyboardHeight = 0;
-      clearDaysKeyboardShift();
-      Keyboard.setScroll({ isDisabled:false }).catch(() => {});
+      mounted = false;
     };
   }, []);
 
+  const dismissGuide = async ({ skipped }) => {
+    setGuideOpen(false);
+    switchTab("actime");
+    requestAnimationFrame(()=>document.querySelector(".h-tabs [aria-current]")?.focus({preventScroll:true}));
+    const nextState = recordOnboardingDismissal(onboardingRef.current, { skipped });
+    setOnboardingState(nextState);
+    onboardingRef.current = nextState;
+    await localStore.onboarding.set(nextState).catch(() => {});
+  };
+
+  useEffect(() => {
+    // iOS decimal keypads have no return key; the accessory bar's Done button closes them.
+    Keyboard.setAccessoryBarVisible({ isVisible: true }).catch(() => {});
+  }, []);
+
   useEffect(()=>{
-    let listener;
-    initializeOAuthCallbackHandling(undefined, error=>console.error("OAuth callback failed", error))
-      .then(handle=>{listener=handle;})
-      .catch(error=>console.error("OAuth callback listener failed", error));
-    return()=>listener?.remove?.();
-  },[]);
-
-  useEffect(()=>{ initializeAnalytics().catch(()=>{}); },[]);
-
-  useEffect(()=>{
-    try {
-      localStorage.setItem(TZ_STORAGE_KEY, tzOffset.zone);
-    } catch {}
-  }, [tzOffset.zone]);
-
-  useEffect(()=>{ let mounted=true; localStore.calculatorSettings.get().then(saved=>{
-    if(mounted)setMoiTabLabel(String(saved?.nefMoiName||"NEF·MOI").trim()||"NEF·MOI");
-  }); return()=>{mounted=false;}; },[]);
+    writeStorage(TZ_MODE_STORAGE_KEY, tzSelection === "auto" ? "auto" : "manual");
+    if (tzSelection !== "auto") writeStorage(TZ_STORAGE_KEY, tzSelection);
+  }, [tzSelection]);
 
   const switchTab = (nextTab, forcedDir = null) => {
     if (nextTab === tab) return;
     const cur = TAB_IDS.indexOf(tab);
     const next = TAB_IDS.indexOf(nextTab);
     setSlideDir(forcedDir ?? (next > cur ? 1 : -1));
-    setAnimKey(n=>n+1);
+
     setTab(nextTab);
   };
 
   const handleTouchStart = (e) => {
+    if (e.target.closest("dialog, input, textarea, select, [data-tour=header-clocks]") || e.touches.length !== 1) {
+      swipeRef.current = {};
+      return;
+    }
     const x = e.touches[0].clientX;
     swipeRef.current = {
       x,
@@ -2082,42 +1952,72 @@ function App() {
 
   return (
     <>
-      <div aria-hidden="true" style={{ position:"fixed", inset:"0 0 auto", height:"env(safe-area-inset-top)", background:"#fff", zIndex:100, pointerEvents:"none" }} />
-      <SideMenu open={menuOpen} onClose={()=>setMenuOpen(false)} />
+      <div aria-hidden="true" style={{ position:"fixed", inset:"0 0 auto", height:"env(safe-area-inset-top)", background:PAGE_BG, zIndex:100, pointerEvents:"none" }} />
+      <SideMenu
+        open={menuOpen}
+        onClose={()=>setMenuOpen(false)}
+        activeTab={tab}
+        onSelectTab={(nextTab)=>switchTab(nextTab)}
+        moiLabel={moiTabLabel}
+        moiDays={moiTabDays}
+        basis={basis}
+        setBasis={setBasis}
+        localTz={tzOffset}
+        theme={theme}
+        setTheme={setTheme}
+      />
+      <OnboardingGuide
+        open={guideOpen}
+        onSwitchTab={(nextTab) => switchTab(nextTab)}
+        onSkip={() => dismissGuide({ skipped: true })}
+        onComplete={() => dismissGuide({ skipped: false })}
+      />
       <div
         className="app-shell"
+        inert={menuOpen || guideOpen ? "" : undefined}
         onTouchStart={handleTouchStart}
+        onTouchCancel={()=>{swipeRef.current={};}}
         onTouchEnd={handleTouchEnd}
-        style={{ height:"100dvh", paddingTop:"env(safe-area-inset-top)", background:"#F2F4F7", fontFamily:"-apple-system,'Helvetica Neue',sans-serif", display:"flex", flexDirection:"column", overflow:"hidden", touchAction:"pan-y", transform:"translate3d(0, 0, 0)", transition:"transform 180ms ease-out", willChange:"transform" }}>
-        <Header tzActive={tzActive} setTzActive={setTzActive} selectedTz={selectedTz} setSelectedTz={setSelectedTz} onTitleClick={()=>switchTab("actime")} onMenuClick={()=>setMenuOpen(true)} />
-        <div style={{ background:"#fff", display:"flex", borderBottom:"2px solid #F0F0F0" }}>
+        style={{ height:"var(--app-height, 100dvh)", paddingTop:"env(safe-area-inset-top)", paddingBottom:"env(safe-area-inset-bottom)", paddingLeft:"env(safe-area-inset-left)", paddingRight:"env(safe-area-inset-right)", background:PAGE_BG, fontFamily:"inherit", display:"flex", flexDirection:"column", overflow:"hidden", touchAction:"pan-y", transform:"translate3d(0, 0, 0)", transition:"transform 180ms ease-out", willChange:"transform" }}>
+        <Header tzActive={tzActive} setTzActive={setTzActive} selectedTz={selectedTz} tzSelection={tzSelection} setTzSelection={setTzSelection} onTitleClick={()=>switchTab("actime")} onMenuClick={()=>setMenuOpen(true)} menuOpen={menuOpen} />
+        <div style={{ flexShrink:0, width:"100%", maxWidth:520, margin:"0 auto", padding:"6px 14px 2px", boxSizing:"border-box" }}>
+        <nav aria-label="Calculators" className="h-tabs" style={{ display:"flex", gap:2, background:APP_BLUE_BG, borderRadius:999, padding:3 }}>
           {TABS.map(({id,label})=>{
             const active=tab===id;
             const displayLabel=id==="moi"?moiTabLabel:label;
             return (
-              <button key={id} onClick={()=>switchTab(id)} style={{ flex:1, padding:"13px 2px", background:"transparent", border:"none", borderBottom:active?"2px solid #000000":"2px solid transparent", outline:"none", marginBottom:-2, color:active?TEXT_BLACK:TEXT_MUTED, fontWeight:800, fontSize:18, cursor:"pointer", letterSpacing:"0.02em", transition:"all 0.15s", whiteSpace:"nowrap" }}>
+              <button key={id} onClick={()=>switchTab(id)} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:17, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
                 {displayLabel}
               </button>
             );
           })}
+        </nav>
         </div>
-        <div
-          key={`${tab}-${animKey}`}
+        {TABS.map(({id,label})=><section
+          key={id} hidden={tab!==id} aria-label={id==="moi" ? moiTabLabel : label}
           className="tab-panel"
           onPointerDown={event=>{
             if(event.target.closest("input, textarea, select, button, a, [contenteditable='true']"))return;
             dismissKeyboard();
           }}
-          style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:tab==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:tab==="actime"?"hidden":"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
+          style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
         >
-          {tab==="mel"    && <MelTab    tzActive={tzActive} selectedTz={selectedTz} tzOffset={tzOffset} />}
-          {tab==="fuel"   && <FuelDensityTab />}
-          {tab==="moi"    && <MoiNefTab tzActive={tzActive} selectedTz={selectedTz} tzOffset={tzOffset} onNameChange={setMoiTabLabel} />}
-          {tab==="actime" && <AcTimeTab />}
-        </div>
+          {id==="mel"    && <MelTab    basis={basis} setBasis={setBasis} tzOffset={tzOffset} />}
+          {id==="fuel"   && <FuelDensityTab />}
+          {id==="moi"    && <MoiNefTab basis={basis} setBasis={setBasis} tzOffset={tzOffset} onNameChange={setMoiTabLabel} onDaysChange={setMoiTabDays} />}
+          {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={next=>{setCalcMode(next);writeStorage("aircraftTimeCalcMode",next);}} />}
+        </section>)}
       </div>
     </>
   );
 }
+class AppBoundary extends React.Component {
+  state = { failed:false };
+  static getDerivedStateFromError() { return { failed:true }; }
+  render() {
+    if (this.state.failed) return <div role="alert" style={{padding:28,background:PAGE_BG,color:TEXT_BLACK,height:"100%"}}><h1>Aircraft Timer</h1><p>Unable to display this screen. Your saved data has not been cleared.</p><button onClick={()=>location.reload()}>Retry / 다시 시도</button></div>;
+    return this.props.children;
+  }
+}
 const root = createRoot(document.getElementById('root'));
-root.render(<App />);
+root.render(<AppBoundary><App /></AppBoundary>);

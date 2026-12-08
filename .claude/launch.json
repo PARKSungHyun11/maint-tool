@@ -4,7 +4,13 @@
     {
       "name": "maint-tool-dist",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4173", "--directory", "dist"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4173",
+        "--directory",
+        "dist"
+      ],
       "port": 4173
     }
   ]

@@ -9,36 +9,89 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Maint Tool" />
-  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-title" content="Aircraft Timer" />
+  <meta name="theme-color" content="#F4F4F2" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
-  <title>Maint Tool</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-aircraft-time-uppercase-192.png" />
+  <link rel="apple-touch-icon" href="icon-aircraft-time-uppercase-192.png" />
+  <title>Aircraft Timer</title>
+  <script src="theme.js"></script>
   <style>
     :root {
-      /* Login/account screen palette: black-family only, no navy. Kept as CSS vars
-         (mirroring app.jsx's TEXT_BLACK/TEXT_MUTED) so a future tweak is one edit here. */
-      --text-black: #1C1C1E;
-      --text-muted: #6B7280;
-      --border-gray: #E5E7EB;
-      --bg-gray: #F2F2F7;
+      /* Unified warm-neutral + cockpit-orange palette (no cool Tailwind grays). */
+      --text-black: #2B2B2E;
+      --text-muted: #66666A;
+      --text-subtle: #9A9A9C;
+      --page-bg: #F4F4F2;
+      --neutral-fill: #ECECE9;
+      --border-gray: #E4E4E1;
+      --accent-ink: #E8642A;
+      --accent-action: #E8642A;
+      --danger: #B4232B;
+      --surface: #FFFFFF;          /* cards, keys, sheets */
+      --ink-fill: #2B2B2E;         /* dark filled bars, active tab/pill */
+      --on-fill: #FFFFFF;          /* text on --ink-fill or orange */
+      --accent-soft: #FCEDE5;
+      --accent-muted: #EC8E64;
+      --accent-border: #E8642A55;
+      --ink-border: #2B2B2E40;
+      --sunday: #B4232B;
+      --saturday: #1756A6;
+      --wordmark-color: #2B2B2E;
+      --splash-gray: #D6D6D2;
+      --key-operator: #66666A;    /* − + × ÷ key text: gray on light, white on dark */
+      color-scheme: light dark;
     }
+    /* theme.js sets data-theme from the menu setting (Auto follows the device). */
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --text-black: #ECECEA;
+      --text-muted: #AEAEB3;
+      --text-subtle: #808086;
+      --page-bg: #121214;
+      --surface: #2C2C2F;
+      --neutral-fill: #3A3A3D;
+      --border-gray: #404044;
+      --ink-fill: #55555A;
+      --on-fill: #FFFFFF;
+      --accent-ink: #F0743A;
+      --accent-action: #F0743A;
+      --accent-soft: #45291C;
+      --accent-muted: #A9532B;
+      --accent-border: #F0743A66;
+      --ink-border: #ECECEA40;
+      --danger: #FF6B6B;
+      --sunday: #FF6B6B;
+      --saturday: #6FA8F5;
+      --wordmark-color: var(--accent-ink);
+      --splash-gray: #3A3A3D;
+      --key-operator: #ECECEA;
+    }
+    /* Startup screen: gray logo in the middle that fills with the logo colour while the app loads.
+       Time-based (it disappears as soon as the app is ready, so on a fast load only part of the fill shows); boot.js shows the message only if loading fails. */
+    .splash-mark { position:relative; height:34px; aspect-ratio:360/153; }
+    .splash-mark .brand-wordmark { position:absolute; inset:0; height:100%; background:var(--splash-gray); }
+    /* AIRCRAFT (top 42% of the PNG) fills first, then TIMER. */
+    .splash-mark .splash-fill { background:var(--wordmark-color); animation:.7s cubic-bezier(.4,0,.4,1) forwards; }
+    .splash-mark .splash-line1 { clip-path:inset(0 100% 58% 0); animation-name:splashLine1; }
+    .splash-mark .splash-line2 { clip-path:inset(42% 100% 0 0); animation-name:splashLine2; animation-delay:.7s; }
+    @keyframes splashLine1 { to { clip-path:inset(0 0 58% 0); } }
+    @keyframes splashLine2 { to { clip-path:inset(42% 0 0 0); } }
+    @media (prefers-reduced-motion: reduce) { .splash-mark .splash-fill { animation:none; clip-path:none; } }
+    [data-startup]:not([data-failed]) .splash-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    /* AIRCRAFT / TIMER logo: the PNG is used as a mask so its colour follows the theme. */
+    .brand-wordmark { display:block; aspect-ratio:360/153; background:var(--wordmark-color); -webkit-mask:url(brand-wordmark.png) center/contain no-repeat; mask:url(brand-wordmark.png) center/contain no-repeat; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-    body { font-family: -apple-system, 'Helvetica Neue', sans-serif; background: #F2F4F7; }
-    #root { height: 100dvh; overflow: hidden; }
-    input, textarea, select { font-size: 16px !important; }
-    input.days-input { font-size: 13px !important; }
-    input.tz-search-input { font-size: 11px !important; }
-    .calc-key:focus { outline: none; }
-    .calc-key:focus-visible { outline: 2px solid rgb(45, 78, 138); outline-offset: 2px; }
-    .app-shell > div:nth-of-type(2) > button:focus,
-    .app-shell > div:nth-of-type(2) > button:focus-visible { outline:none !important; box-shadow:none !important; }
-    .calc-layout,
-    .calc-layout button {
-      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', sans-serif;
-    }
+    @font-face { font-family:"League Spartan"; font-style:normal; font-weight:100 900; font-display:swap; src:url(league-spartan.woff2) format("woff2"); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    /* App font. To go back to the system font, delete "League Spartan", from this line. */
+    html {font-family:"League Spartan", system-ui, sans-serif; -webkit-tap-highlight-color:transparent}
+    body { font-family:inherit; background: var(--page-bg); }
+    body, button, input, textarea, select { color: var(--text-black); }
     #root {
+      height: var(--app-height, 100dvh); overflow: hidden;
       /* Fluid sizing (clamp against dvh) instead of a fixed physical key height: on a short/wide
          viewport (landscape phones, unfolded foldables like the Z Fold) the keypad's 6 rows would
          otherwise overflow a fixed 1.5cm-per-row height and clip, since the Calc tab doesn't scroll.
@@ -47,11 +100,16 @@
       --calc-key-height: clamp(40px, 7.2dvh, 1.5cm);
       --calc-key-gap: clamp(4px, 1dvh, 8px);
       --calc-layout-gap: clamp(6px, 1.2dvh, 10px);
-      --calc-ad-space: clamp(0px, 3dvh, 1.5cm);
     }
-    .calc-display { flex:1 1 auto !important; min-height:0 !important; }
-    .calc-keypad { flex:0 0 auto; }
-    .calc-ad-space { flex:0 0 var(--calc-ad-space); }
+    input, textarea, select { font-size: 16px !important; }
+    input.fuel-input { font-size: 28px !important; font-weight: 400; letter-spacing: -.02em; }
+    .calc-key:focus { outline: none; }
+    .calc-key:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+    .calc-layout,
+    .calc-layout button {
+      font-family:inherit;
+    }
+    .calc-display { flex:1 1 auto !important; min-height:0 !important; overflow:auto; }
     @keyframes tabSlideFromRight {
       from { opacity: 0; transform: translateX(28px); }
       to { opacity: 1; transform: translateX(0); }
@@ -68,119 +126,55 @@
       .tab-panel { animation: none !important; }
     }
     .menu-overlay { position:fixed; top:env(safe-area-inset-top); right:0; bottom:0; left:0; z-index:500; display:flex; }
-    .menu-scrim { position:absolute; inset:0; border:0; background:rgba(12,25,44,.38); }
-    .flight-log-drawer { position:relative; width:min(92vw,430px); max-width:100%; height:100%; background:#FBFCFE; color:#111; display:flex; flex-direction:column; animation:menuSlideIn 180ms ease-out; box-shadow:8px 0 26px rgba(15,23,42,.15); overflow-x:hidden; touch-action:pan-y; }
-    .drawer-header { display:flex; align-items:center; justify-content:space-between; padding:18px 20px 12px; flex:0 0 auto; }
-    .drawer-header>strong { font-size:24px; letter-spacing:-.02em; font-weight:850; }
-    .drawer-header button { width:38px; height:38px; display:grid; place-items:center; border:1px solid #DDE3EC; border-radius:11px; background:#fff; color:#111; }
-    .drawer-scroll { width:100%; max-width:100%; padding:10px 20px 18px; display:flex; flex-direction:column; gap:18px; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
-    .new-log-button { min-height:58px; border:0; border-radius:10px; background:#1652A3; color:#fff; display:grid; place-items:center; font:850 18px/1 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; letter-spacing:.02em; }
-    .new-log-button>span { display:flex; align-items:center; justify-content:center; gap:9px; transform:translateX(-4px); }
-    .menu-section { display:flex; flex-direction:column; gap:9px; }
-    .section-heading { display:flex; align-items:center; justify-content:space-between; min-height:28px; }
-    .section-heading>strong { font-size:17px; color:#0B2856; letter-spacing:.01em; font-weight:850; }
-    .section-heading button,.section-heading>span { border:0; background:transparent; color:#1652A3; font:800 14px/1 inherit; padding:5px; }
-    .section-heading>span { color:#66748F; font-size:12px; }
-    .draft-editor { border:1px solid #DDE3EC; border-radius:10px; background:#fff; padding:0 14px; }
+    .menu-scrim { position:absolute; inset:0; border:0; background:rgba(25,25,25,.40); }
+    .flight-log-drawer { position:relative; width:min(82vw,296px); max-width:100%; height:100%; background:var(--surface); color:var(--text-black); display:flex; flex-direction:column; animation:menuSlideIn 180ms cubic-bezier(.22,1,.36,1); box-shadow:10px 0 30px rgba(25,25,25,.16); overflow-x:hidden; touch-action:pan-y; will-change:transform; }
+    .drawer-header { display:flex; align-items:center; justify-content:space-between; padding:16px 14px 12px 18px; border-bottom:1px solid var(--border-gray); background:var(--surface); flex:0 0 auto; }
+    .drawer-header>strong { font-size:20px; letter-spacing:-.02em; font-weight:700; color:var(--text-black); }
+    .drawer-header button { position:relative; width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:8px; background:transparent; color:var(--text-black); cursor:pointer; }
+    .drawer-header button::after { content:""; position:absolute; inset:-4px; }
+    .drawer-scroll { flex:1 1 auto; min-height:0; width:100%; max-width:100%; padding:14px 14px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
     .flight-log-field { display:flex; flex-direction:column; gap:5px; padding:12px 0; border-bottom:1px solid #E8ECF2; }
     .flight-log-field:last-child { border-bottom:0; }
-    .flight-log-field>span { color:#0B2856; font-size:15px; font-weight:850; letter-spacing:.025em; }
-    .flight-log-field input,.flight-log-field textarea { width:100%; border:0; outline:0; resize:vertical; background:transparent; color:#66748F; font:500 15px/1.45 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; min-height:24px; padding:1px 0; }
+    .flight-log-field>span { color:#0B2856; font-size:15px; font-weight:700; letter-spacing:.025em; }
+    .flight-log-field input,.flight-log-field textarea { width:100%; border:0; outline:0; resize:vertical; background:transparent; color:#66748F; font:500 15px/1.45 system-ui,sans-serif; min-height:24px; padding:1px 0; }
     .flight-log-field textarea { min-height:58px; }
     .flight-log-field input::placeholder,.flight-log-field textarea::placeholder { color:#C7CDD7; opacity:1; font-size:9px !important; line-height:1.45; font-weight:500; letter-spacing:.005em; }
-    .full-log-box { border:1px solid #C9D8EE; background:#EFF5FC; border-radius:0; padding:14px; display:grid; gap:12px; }
-    .full-log-box p,.full-log-box textarea { color:#66748F; font:500 15px/1.5 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; white-space:pre-wrap; }
-    .full-log-box textarea { width:100%; border:0; background:transparent; resize:vertical; outline:0; }
-    .full-log-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .full-log-box button { border:0; min-height:38px; padding:8px 15px; display:flex; align-items:center; gap:7px; font-weight:850; font-family:inherit; }
-    .full-log-box .copy-log-button { min-height:auto; border-radius:0; background:transparent; color:#1652A3; padding:3px 3px 3px 0; font-size:12px; font-weight:750; }
-    .full-log-box .edit-log-button { margin-left:auto; background:transparent; color:#1652A3; padding-right:0; font-size:14px; }
-    .full-log-box button:disabled { opacity:.45; }
-    .recent-list { border:1px solid #DDE3EC; border-radius:10px; background:#fff; overflow:hidden; }
-    .recent-row { display:flex; align-items:stretch; border-bottom:1px solid #E8ECF2; }
-    .recent-row:last-child { border-bottom:0; }
-    .recent-main { flex:1; min-width:0; padding:11px 8px 11px 12px; border:0; background:#fff; color:#1652A3; display:flex; align-items:center; gap:10px; text-align:left; }
-    .recent-main span { min-width:0; display:flex; flex-direction:column; gap:3px; }
-    .recent-main strong { color:#0B2856; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .recent-main small { color:#7D899E; font-size:12px; }
-    .delete-draft { width:42px; border:0; background:#fff; color:#8A3545; display:grid; place-items:center; }
     .empty-drafts { padding:18px; text-align:center; color:#7D899E; font-size:13px; }
-    .local-status { padding:4px 4px 0; color:#748199; display:flex; align-items:center; gap:6px; font-size:12px; }
-    .wide-menu-row { min-height:54px; border:1px solid #DDE3EC; border-radius:10px; background:#fff; color:#1652A3; display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:12px 14px; text-align:left; }
-    .wide-menu-row strong { color:#0B2856; font-size:15px; }
-    .drawer-notice { color:#2D4E8A; display:flex; align-items:center; justify-content:center; gap:6px; font-size:12px; }
     .flight-log-drawer>footer { margin-top:auto; padding:10px 20px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--border-gray); display:flex; justify-content:space-between; color:var(--text-muted); font-size:11px; }
-    .account-panel { display:flex; flex-direction:column; gap:12px; }
-    .account-summary { display:flex; align-items:center; gap:10px; border:1px solid var(--border-gray); border-radius:10px; background:#fff; padding:14px; color:var(--text-black); }
-    .account-summary div { display:flex; flex-direction:column; gap:3px; min-width:0; }
-    .account-summary strong { color:var(--text-black); overflow:hidden; text-overflow:ellipsis; }
-    .account-summary span { color:var(--text-muted); font-size:12px; }
-    .entitlement-line { color:var(--text-black); font-size:13px; display:flex; align-items:center; gap:7px; padding:5px; }
-    .account-actions { display:flex; flex-direction:column; gap:9px; }
-    .oauth-button { min-height:48px; border:1px solid var(--border-gray); border-radius:10px; background:#fff; color:var(--text-black); font-weight:800; display:flex; align-items:center; justify-content:center; gap:9px; }
-    .apple-mark { width:18px; height:18px; border-radius:50%; display:grid; place-items:center; color:var(--text-black); }
-    .or-divider { display:flex; align-items:center; gap:8px; color:var(--text-muted); font-size:12px; }
-    .or-divider::before,.or-divider::after { content:""; height:1px; background:var(--border-gray); flex:1; }
-    .account-type-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:4px; border-radius:10px; background:var(--bg-gray); }
-    .account-type-tabs button { border:0; border-radius:8px; background:transparent; color:var(--text-muted); min-height:40px; font-weight:800; }
-    .account-type-tabs button.active { background:#fff; color:var(--text-black); }
-    .auth-label { display:flex; flex-direction:column; gap:6px; color:#0B2856; font-size:13px; font-weight:850; }
-    .auth-label input,.auth-label select { width:100%; min-height:46px; padding:10px 11px; border:1px solid #D8DEE8; border-radius:9px; background:#fff; color:#44516A; outline:0; font-family:inherit; }
-    .password-rules { display:grid; grid-template-columns:1fr 1fr; gap:5px 16px; padding:2px 0 3px 18px; color:var(--text-muted); font-size:11px; }
-    .password-rules li.ok { color:#2D6A4F; }
-    .account-notice { border-left:3px solid var(--text-black); background:var(--bg-gray); padding:10px 11px; color:var(--text-muted); font-size:12px; line-height:1.4; }
-
-    .nef-config-card { width:100%; box-sizing:border-box; margin-bottom:20px; background:#fff; border:1.5px solid #000; border-radius:12px; box-shadow:0 2px 5px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.04); overflow:hidden; }
-    .nef-config-summary { width:100%; min-height:50px; border:0; background:#fff; padding:0 14px 0 16px; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:12px; color:#000; font-family:inherit; text-align:left; }
-    .nef-config-summary:focus,.nef-config-summary:focus-visible { outline:none !important; box-shadow:none !important; }
-    .nef-config-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:22px; font-weight:800; letter-spacing:.04em; }
-    .nef-config-days { font-size:12px; font-weight:600; white-space:nowrap; }
-    .nef-config-editor { border-top:1px solid #E1E3E8; padding:14px; display:flex; flex-direction:column; gap:13px; }
-    .nef-config-editor label { display:flex; flex-direction:column; gap:6px; color:#687184; font-size:12px; font-weight:800; letter-spacing:.06em; }
-    .nef-config-editor input { width:100%; min-height:44px; border:1px solid #B9BEC8; border-radius:9px; background:#fff; padding:9px 12px; color:#111; font-family:inherit; font-weight:700; outline:none; }
-    .nef-days-input { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border:1px solid #B9BEC8; border-radius:9px; overflow:hidden; }
-    .nef-days-input input { border:0; border-radius:0; }
-    .nef-days-input small { align-self:stretch; padding:0 12px; border-left:1px solid #D3D6DC; display:flex; align-items:center; color:#687184; font-size:12px; font-weight:500; letter-spacing:0; }
-    .nef-config-note { border-radius:8px; background:#F3F4F6; color:#687184; padding:9px 11px; font-size:12px; }
-    .nef-config-actions { display:flex; justify-content:flex-end; gap:9px; }
-    .nef-config-actions button { min-width:92px; min-height:40px; border:1.5px solid #000; border-radius:8px; background:#fff; color:#000; font-weight:800; }
-    .nef-config-actions button.primary { background:#000; color:#fff; }
-
-    .flight-log-tab { display:flex; flex-direction:column; gap:14px; padding-bottom:4px; color:#111; }
-    .flight-log-title-card { min-height:52px; margin-bottom:7px; padding:0 12px 0 16px; border:1.5px solid #000; border-radius:12px; background:#fff; box-shadow:0 2px 5px rgba(0,0,0,.14); display:flex; align-items:center; justify-content:space-between; }
-    .flight-log-title-card strong { font-size:22px; letter-spacing:.04em; font-weight:850; }
-    .flight-log-title-card .flight-log-history-toggle { width:34px; min-width:34px; height:34px; padding:0; border:0; border-radius:8px; background:transparent; color:#111; display:inline-flex; align-items:center; justify-content:center; box-shadow:none; }
+    .flight-log-tab { display:flex; flex-direction:column; gap:14px; padding-bottom:4px; color:#2B2B2E; }
+    .flight-log-title-card { min-height:52px; margin-bottom:7px; padding:0 12px 0 16px; border:1.5px solid #2B2B2E; border-radius:12px; background:#fff; box-shadow:0 2px 5px rgba(0,0,0,.14); display:flex; align-items:center; justify-content:space-between; }
+    .flight-log-title-card strong { font-size:22px; letter-spacing:.04em; font-weight:700; }
+    .flight-log-title-card .flight-log-history-toggle { width:34px; min-width:34px; height:34px; padding:0; border:0; border-radius:8px; background:transparent; color:#2B2B2E; display:inline-flex; align-items:center; justify-content:center; box-shadow:none; }
     .flight-log-title-card .flight-log-history-toggle:focus { outline:none; }
-    .flight-log-title-card .flight-log-history-toggle:focus-visible { outline:2px solid #111; outline-offset:1px; }
-    .flight-log-title-card .flight-log-history-toggle[aria-expanded="true"] { background:#F1F2F4; color:#111; }
+    .flight-log-title-card .flight-log-history-toggle:focus-visible { outline:2px solid #2B2B2E; outline-offset:1px; }
+    .flight-log-title-card .flight-log-history-toggle[aria-expanded="true"] { background:#F1F2F4; color:#2B2B2E; }
     .history-icon-stack { position:relative; width:25px; height:25px; display:inline-flex; align-items:flex-start; justify-content:flex-start; }
     .history-icon-stack>.history-clock { position:absolute; right:-1px; bottom:-1px; border-radius:50%; background:#fff; box-shadow:0 0 0 1.5px #fff; }
     .flight-log-tab .flight-log-field { gap:7px; padding:0; border:0; margin:0; }
-    .flight-log-tab .flight-log-field>span { color:#111; font-size:15px; font-weight:850; letter-spacing:.055em; }
-    .flight-log-tab .flight-log-field input,.flight-log-tab .flight-log-field textarea { width:100%; min-height:54px; border:1px solid #B8BEC8; border-radius:10px; background:#fff; padding:11px 12px; color:#4F5868; font:500 13px/1.4 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; font-size:13px !important; outline:0; resize:vertical; }
+    .flight-log-tab .flight-log-field>span { color:#2B2B2E; font-size:15px; font-weight:700; letter-spacing:.055em; }
+    .flight-log-tab .flight-log-field input,.flight-log-tab .flight-log-field textarea { width:100%; min-height:54px; border:1px solid #B8BEC8; border-radius:10px; background:#fff; padding:11px 12px; color:#4F5868; font:500 13px/1.4 system-ui,sans-serif; font-size:13px !important; outline:0; resize:vertical; }
     .flight-log-tab .flight-log-field input:focus,.flight-log-tab .flight-log-field textarea:focus { border-color:#777E89; box-shadow:0 0 0 1px rgba(17,17,17,.05); }
     .flight-log-tab .flight-log-field textarea { min-height:78px; }
-    .flight-log-tab .flight-log-field input::placeholder,.flight-log-tab .flight-log-field textarea::placeholder { color:#D2D7E0; font-size:10px !important; font-weight:450; opacity:1; }
+    .flight-log-tab .flight-log-field input::placeholder,.flight-log-tab .flight-log-field textarea::placeholder { color:#D2D7E0; font-size:10px !important; font-weight:400; opacity:1; }
     .flight-log-tab .flight-log-field input:focus::placeholder,.flight-log-tab .flight-log-field textarea:focus::placeholder { color:transparent; opacity:0; }
     .flight-log-fields-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; }
     .flight-log-divider { height:1px; background:#D3D6DC; margin:2px -3px 0; }
     .flight-log-subhead { display:flex; align-items:center; justify-content:space-between; min-height:26px; }
-    .flight-log-subhead strong { font-size:17px; font-weight:850; letter-spacing:.06em; }
+    .flight-log-subhead strong { font-size:17px; font-weight:700; letter-spacing:.06em; }
     .flight-log-subhead span { color:#7D8796; font-size:12px; }
     .flight-log-full { display:flex; flex-direction:column; gap:8px; }
-    .flight-log-paper { position:relative; min-height:210px; padding:17px 16px 12px 19px; border:1.4px solid #222; border-radius:0 10px 10px 0; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:16px; }
-    .flight-log-paper::before { content:""; position:absolute; left:-1px; top:-1px; bottom:-1px; width:5px; background:#000; }
-    .flight-log-paper p,.flight-log-paper textarea { color:#222; font:500 14px/1.55 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; white-space:pre-wrap; }
-    .flight-log-paper p.empty-result { color:#9299A5; font-weight:500; }
+    .flight-log-paper { position:relative; min-height:210px; padding:17px 16px 12px 19px; border:1.4px solid #2B2B2E; border-radius:0 10px 10px 0; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.06); display:flex; flex-direction:column; gap:16px; }
+    .flight-log-paper::before { content:""; position:absolute; left:-1px; top:-1px; bottom:-1px; width:5px; background:#2B2B2E; }
+    .flight-log-paper p,.flight-log-paper textarea { color:#2B2B2E; font:500 14px/1.55 system-ui,sans-serif; white-space:pre-wrap; }
     .flight-log-paper textarea { width:100%; min-height:120px; border:0; outline:0; resize:vertical; background:transparent; }
     .flight-log-paper textarea::placeholder { color:#9299A5; opacity:1; }
     .flight-log-paper-actions { margin-top:auto; display:flex; align-items:center; justify-content:flex-end; gap:10px; }
     .flight-log-paper-actions span { width:1px; height:24px; background:#AEB4BE; }
-    .flight-log-paper-actions button { min-height:30px; border:1px solid #B8BEC8; border-radius:7px; background:#fff; color:#2D4E8A; padding:4px 8px; display:flex; align-items:center; gap:3px; font-family:inherit; font-size:12px; font-weight:800; }
+    .flight-log-paper-actions button { min-height:30px; border:1px solid #B8BEC8; border-radius:7px; background:#fff; color:#2D4E8A; padding:4px 8px; display:flex; align-items:center; gap:3px; font-family:inherit; font-size:12px; font-weight:700; }
     .flight-log-paper-actions button:disabled { opacity:.4; }
     .flight-log-bottom-actions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-    .flight-log-bottom-actions button { min-height:48px; border:1px solid #B8BEC8; border-radius:10px; background:#fff; color:#000; display:flex; align-items:center; justify-content:center; gap:8px; font-family:inherit; font-size:15px; font-weight:850; }
-    .flight-log-bottom-actions button.primary { background:#000; color:#fff; }
+    .flight-log-bottom-actions button { min-height:48px; border:1px solid #B8BEC8; border-radius:10px; background:#fff; color:#2B2B2E; display:flex; align-items:center; justify-content:center; gap:8px; font-family:inherit; font-size:15px; font-weight:700; }
+    .flight-log-bottom-actions button.primary { background:#2B2B2E; color:#fff; }
     .flight-log-notice { align-self:center; color:#2D4E8A; display:flex; align-items:center; gap:6px; font-size:12px; }
     .flight-log-history { padding:12px; border:1px solid #D5D9E0; border-radius:11px; background:#F8F9FB; display:flex; flex-direction:column; gap:8px; }
     .flight-log-history-list { border:1px solid #DDE1E7; border-radius:9px; background:#fff; overflow:hidden; }
@@ -188,62 +182,64 @@
     .flight-log-history-row:last-child { border-bottom:0; }
     .flight-log-history-row>button:first-child { flex:1; min-width:0; border:0; background:#fff; padding:10px; display:flex; align-items:center; gap:9px; color:#2D4E8A; text-align:left; }
     .flight-log-history-row>button span { min-width:0; display:flex; flex-direction:column; gap:2px; }
-    .flight-log-history-row strong { color:#111; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .flight-log-history-row strong { color:#2B2B2E; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .flight-log-history-row small { color:#7D8796; font-size:10px; }
     .flight-log-history-row .danger { width:40px; border:0; background:#fff; color:#8A3545; display:grid; place-items:center; }
-    .keyboard-dismiss-button { position:fixed; z-index:650; right:14px; bottom:calc(12px + env(safe-area-inset-bottom)); min-height:36px; padding:0 12px; border:0; border-radius:999px; background:#111; color:#fff; display:flex; align-items:center; justify-content:center; gap:6px; font:750 11px/1 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; box-shadow:0 3px 10px rgba(0,0,0,.22); }
+    .keyboard-dismiss-button { position:fixed; z-index:650; right:14px; bottom:calc(12px + env(safe-area-inset-bottom)); min-height:36px; padding:0 12px; border:0; border-radius:999px; background:#2B2B2E; color:#fff; display:flex; align-items:center; justify-content:center; gap:6px; font:700 11px/1 system-ui,sans-serif; box-shadow:0 3px 10px rgba(0,0,0,.22); }
     .fuel-input:focus::placeholder { opacity:0; }
-
-    .panel-back { align-self:flex-start; border:0; background:transparent; color:#1C1C1E; padding:4px 2px 12px; display:flex; align-items:center; gap:10px; font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; font-size:20px; line-height:1.15; font-weight:850; }
-    .login-panel .panel-back { color:#111; font-size:18px; font-weight:500; }
-    .login-caption { margin:-2px 2px 8px; color:var(--text-muted); font-size:13px; line-height:1.4; }
-    .provider-list { display:flex; flex-direction:column; gap:10px; }
-    .provider-button-wrap { position:relative; }
-    .provider-button-wrap.last-used { padding:5px; margin:-5px; border:1.8px solid #111; border-radius:13px; }
-    .provider-button { width:100%; min-height:54px; border:1.2px solid var(--text-muted); border-radius:10px; background:#fff; color:#111; padding:10px 15px; display:grid; grid-template-columns:34px 1fr 34px; gap:12px; align-items:center; text-align:center; font-family:inherit; box-shadow:none; }
-    .provider-button::after { content:""; width:34px; }
-    .provider-button strong { font-size:15px; font-weight:500; }
-    .provider-icon { width:32px; height:32px; display:grid; place-items:center; }
-    .provider-icon.kakao { border-radius:8px; background:#FEE500; color:#000; }
-    .last-used-badge { position:absolute; z-index:1; top:-7px; right:-8px; padding:3px 8px; border:1px solid #111; border-radius:999px; background:#fff; color:#111; font-size:9px; font-weight:750; letter-spacing:.08em; line-height:1.3; }
-    .login-divider { display:flex; align-items:center; gap:12px; color:var(--text-muted); font-size:12px; margin:5px 0 1px; }
-    .login-divider::before,.login-divider::after { content:""; flex:1; height:1px; background:var(--border-gray); }
-    .email-auth-form { display:flex; flex-direction:column; gap:12px; }
-    .email-auth-field { display:flex; flex-direction:column; gap:7px; color:#111; font-size:13px; font-weight:650; }
-    .email-auth-field>input,.password-input-wrap { width:100%; min-height:48px; border:1px solid var(--border-gray); border-radius:9px; background:#fff; }
-    .email-auth-field>input { padding:0 13px; color:#111; font:500 15px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; outline:0; }
-    .email-auth-field input::placeholder { color:#C4C9D1; font-size:13px; font-weight:450; }
-    .email-auth-field input:focus,.password-input-wrap:focus-within { border-color:var(--text-black); box-shadow:0 0 0 2px rgba(28,28,30,.12); }
-    .password-label-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .password-label-row button { border:0; background:transparent; padding:0; color:var(--text-muted); font:500 10px/1.2 inherit; }
-    .password-input-wrap { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:center; overflow:hidden; }
-    .password-input-wrap input { min-width:0; height:46px; border:0; outline:0; padding:0 13px; background:transparent; color:#111; font:500 15px/1.2 -apple-system,BlinkMacSystemFont,'Helvetica Neue',sans-serif; }
-    .password-input-wrap>button { align-self:stretch; border:0; background:transparent; color:var(--text-muted); display:grid; place-items:center; }
-    .password-hint { margin:-4px 1px 0; color:var(--text-muted); font-size:10px; line-height:1.35; }
-    .email-auth-submit { min-height:48px; margin-top:2px; border:1px solid #000; border-radius:9px; background:#111; color:#fff; font:750 15px/1 inherit; }
-    .email-auth-submit:disabled { opacity:.55; }
-    .auth-switch-row { margin:4px 0 0; color:var(--text-muted); text-align:center; font-size:12px; }
-    .auth-switch-row button { border:0; background:transparent; color:#111; padding:0; font:750 12px/1 inherit; text-decoration:underline; text-underline-offset:2px; }
-    .login-footnote { margin:0; color:var(--text-muted); font-size:10px; line-height:1.4; text-align:center; }
-    .account-summary-primary { border-color:#000; border-width:1.3px; box-shadow:0 2px 6px rgba(0,0,0,.08); }
-    .account-sync-card { display:flex; align-items:flex-start; gap:10px; border:1px solid var(--border-gray); border-radius:10px; background:#fff; padding:14px; color:var(--text-black); }
-    .account-sync-card div { display:flex; flex-direction:column; gap:4px; }
-    .account-sync-card strong { color:var(--text-black); font-size:15px; }
-    .account-sync-card span { color:var(--text-muted); font-size:12px; line-height:1.4; }
-    .logout-button { min-height:48px; border:1px solid #B86B76; border-radius:10px; background:#FFF8F8; color:#8A3545; display:flex; align-items:center; justify-content:center; gap:8px; font:800 15px/1 inherit; }
-
-
-    .side-home { display:flex; flex-direction:column; gap:14px; }
-    .side-account-row { min-height:68px; border:1.5px solid #000; border-radius:11px; background:#fff; padding:12px 13px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; color:#111; text-align:left; }
-    .side-account-row>span,.side-menu-group button>span,.side-sync-note>span { min-width:0; display:flex; flex-direction:column; gap:3px; }
-    .side-account-row strong { color:#111; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .side-account-row small { color:#666B73; font-size:11px; }
-    .side-menu-group { border:1px solid #D8DCE3; border-radius:11px; background:#fff; overflow:hidden; }
-    .side-menu-group button { width:100%; min-height:62px; border:0; border-bottom:1px solid #E8EBF0; background:#fff; padding:11px 13px; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:11px; color:#111; text-align:left; }
-    .side-menu-group button:last-child { border-bottom:0; }
-    .side-menu-group strong,.side-sync-note strong { color:#111; font-size:14px; }
-    .side-menu-group small,.side-sync-note small { color:#666B73; font-size:11px; }
-    .side-sync-note { display:flex; align-items:flex-start; gap:10px; border-radius:9px; background:#F1F2F4; padding:11px 12px; color:#111; }
+    @keyframes spotlightPulse {
+      0%, 100% { box-shadow: 0 0 0 9999px rgba(10,15,28,.72), 0 0 0 2.5px #fff, 0 0 0 6px rgba(255,255,255,.28); }
+      50% { box-shadow: 0 0 0 9999px rgba(10,15,28,.72), 0 0 0 3px #fff, 0 0 0 11px rgba(255,255,255,.14); }
+    }
+    @keyframes tourBubbleIn {
+      from { opacity: 0; transform: translateY(8px) scale(.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tour-spotlight,.tour-bubble { animation: none !important; transition: none !important; }
+    }
+    .tour-root { position:fixed; inset:0; z-index:720; pointer-events:auto; }
+    .tour-blocker { position:fixed; inset:0; background:transparent; }
+    .tour-spotlight { position:fixed; z-index:721; border-radius:14px; pointer-events:none; animation:spotlightPulse 1.8s ease-in-out infinite; transition:top 320ms cubic-bezier(.22,1,.36,1),left 320ms cubic-bezier(.22,1,.36,1),width 320ms cubic-bezier(.22,1,.36,1),height 320ms cubic-bezier(.22,1,.36,1),border-radius 320ms ease; }
+    .tour-bubble { position:fixed; z-index:722; width:min(336px, calc(100vw - 24px)); background:var(--surface); color:var(--text-black); border:none; border-radius:20px; box-shadow:0 16px 38px rgba(0,0,0,.22); padding:13px 14px 14px; overflow:visible; animation:tourBubbleIn 240ms ease-out; transition:top 300ms cubic-bezier(.22,1,.36,1),left 300ms cubic-bezier(.22,1,.36,1); }
+    .tour-bubble-body { max-height:calc(100dvh - 48px); overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+    .tour-arrow { position:absolute; width:12px; height:12px; background:var(--surface); transform:rotate(45deg); }
+    .tour-arrow.up { top:-6px; }
+    .tour-arrow.down { bottom:-6px; }
+    .tour-topbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .tour-step-pill { padding:3px 9px; border-radius:999px; background:var(--accent-action); color:var(--on-fill); font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    .tour-skip-btn { position:relative; min-height:32px; border:1px solid var(--border-gray); border-radius:999px; background:var(--page-bg); color:var(--text-black); padding:0 12px; font:700 12px/1 inherit; cursor:pointer; }
+    .tour-skip-btn::after { content:""; position:absolute; inset:-6px; }
+    .tour-title { margin:0; font-size:17px; font-weight:700; letter-spacing:-.01em; color:var(--text-black); line-height:1.25; }
+    .tour-title:focus { outline:none; } /* focused only so screen readers announce each step; it isn't a control */
+    .tour-desc { margin:0; font-size:14px; line-height:1.45; color:var(--text-muted); }
+    .tour-controls { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:4px; }
+    .tour-dots { display:flex; align-items:center; gap:0; }
+    .tour-dot { width:16px; height:24px; position:relative; border:0; padding:0; background:transparent; cursor:pointer; }
+    .tour-dot::before { content:""; position:absolute; inset:9px 5px; border-radius:4px; background:var(--text-subtle); transition:all 160ms ease; }
+    .tour-dot.active::before { inset-inline:1px; background:var(--accent-action); }
+    .tour-btns { display:flex; align-items:center; gap:6px; }
+    .tour-back-btn { min-height:40px; padding:0 14px; border:1px solid var(--border-gray); border-radius:999px; background:var(--surface); color:var(--text-black); font:700 14px/1 inherit; cursor:pointer; }
+    .tour-next-btn { min-height:40px; padding:0 16px; border:1px solid var(--accent-action); border-radius:999px; background:var(--accent-action); color:var(--on-fill); font:700 14px/1 inherit; cursor:pointer; }
+    .drawer-section-label { padding:0 8px 4px; font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; }
+    .drawer-nav-list { display:flex; flex-direction:column; gap:3px; }
+    .drawer-nav-item { width:100%; min-height:44px; padding:10px 12px; border:0; border-radius:10px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:11px; font:inherit; text-align:left; cursor:pointer; transition:background 120ms ease; }
+    .drawer-nav-item:active { background:var(--page-bg); }
+    .drawer-nav-item.active { background:var(--accent-action); color:var(--on-fill); }
+    .drawer-nav-icon { display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); flex-shrink:0; }
+    .drawer-nav-item.active .drawer-nav-icon { color:var(--on-fill); }
+    .drawer-nav-title { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; font-weight:600; color:inherit; }
+    .drawer-nav-item.active .drawer-nav-title { font-weight:700; }
+    .drawer-nav-meta { font-size:11px; font-weight:500; color:var(--text-muted); white-space:nowrap; flex-shrink:0; }
+    .drawer-nav-item.active .drawer-nav-meta { font-size:11px; font-weight:600; color:var(--on-fill); }
+    .drawer-bottom-dock { margin-top:auto; flex:0 0 auto; padding:14px 0 0; border-top:1px solid var(--border-gray); }
+    .drawer-support-list { display:flex; flex-direction:column; gap:0; }
+    .drawer-support-item { width:100%; min-height:36px; padding:6px 12px; border:0; border-radius:8px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:9px; font:inherit; text-align:left; text-decoration:none; cursor:pointer; transition:background 120ms ease; }
+    .drawer-support-item:active { background:var(--neutral-fill); }
+    .drawer-support-icon { display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); flex-shrink:0; }
+    .drawer-support-label { flex:1; font-size:13px; font-weight:600; color:var(--text-black); }
+    .drawer-support-chevron { display:inline-flex; align-items:center; justify-content:center; color:var(--text-subtle); flex-shrink:0; }
+    .drawer-footer-meta { margin-top:6px; padding:8px 12px 2px; border-top:1px solid var(--border-gray); display:flex; justify-content:space-between; color:var(--text-muted); font-size:11px; }
     @media (max-width:600px) {
       .flight-log-tab { gap:8px; padding-bottom:2px; }
       .flight-log-title-card { margin-bottom:2px; }
@@ -262,19 +258,144 @@
       .flight-log-bottom-actions button { min-height:42px; font-size:13px; }
       .flight-log-notice { font-size:10px; }
     }
-    @media (max-width:380px) { .flight-log-drawer { width:94vw; } .drawer-scroll { padding-left:14px; padding-right:14px; } .nef-config-summary { gap:8px; padding-left:13px; } .nef-config-name { font-size:19px; } .nef-config-days { font-size:10px; } }
+    @media (max-width:380px) { .flight-log-drawer { width:min(85vw,288px); } }
+    .calc-display-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:-16px -18px 4px;min-height:44px} /* flush with the display edge (14px from tab bar and screen); going further is clipped by the scrolling display */
+    .calc-display-toolbar .calc-mode-pill{margin:0}
+    .calc-mode-pill{display:inline-flex;align-items:center;gap:2px;margin:6px 6px 0 0;padding:2px;border-radius:999px;background:transparent;border:1px solid var(--border-gray);flex-shrink:0}
+    .calc-mode-pill button{border:0;border-radius:999px;background:transparent;color:var(--text-muted);font-family:inherit;font-size:11px;font-weight:600;line-height:16px;padding:0 8px;min-height:20px;position:relative;cursor:pointer;touch-action:manipulation;white-space:nowrap;text-transform:uppercase}
+    .calc-mode-pill button::after{content:"";position:absolute;inset:-12px 0}
+    .calc-mode-pill.date-mode-pill{margin:0 0 0 auto}
+    .calc-mode-pill button[aria-pressed=true]{background:var(--accent-action);color:var(--on-fill);box-shadow:none}
+    .time-calculator{height:100%;display:flex;flex-direction:column;gap:var(--calc-layout-gap,10px);min-height:0}
+    .time-display{text-align:right;overflow:auto}
+    .time-display output{font-size:31px;font-weight:700;line-height:1.1;overflow-wrap:anywhere;max-width:100%}
+    .time-display output.is-result{font-size:clamp(36px,13.2vw,58px);letter-spacing:-.03em}
+    .time-expression{font-size:17px;font-weight:700;color:var(--text-muted);line-height:1.4;overflow-wrap:anywhere}
+    button, input, select, textarea, dialog { font-family:inherit; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+      outline:2px solid var(--accent-ink) !important; outline-offset:-3px;
+    }
+    .bottom-sheet {
+      position:fixed; inset:auto 0 0; margin:0 auto; width:min(100%,520px); max-width:100%;
+      max-height:calc(var(--app-height,100dvh) - max(12px,env(safe-area-inset-top)));
+      padding:0 16px calc(16px + env(safe-area-inset-bottom)); border:0; border-radius:24px 24px 0 0;
+      overflow:auto; overscroll-behavior:contain; background:var(--surface); color:var(--text-black);
+      box-shadow:0 -8px 32px rgba(25,25,25,.12); will-change:transform;
+    }
+    .bottom-sheet:focus {outline:none}
+    .sheet-backdrop {position:fixed;inset:0;z-index:700;background:rgba(25,25,25,.40)}
+    section.bottom-sheet {z-index:701}
+    .bottom-sheet::backdrop {background:rgba(25,25,25,.40)}
+    .sheet-grabber-wrap {display:flex;justify-content:center;padding:10px 0 8px;touch-action:none}
+    .sheet-grabber {width:38px;height:4px;border-radius:999px;background:var(--ink-border)}
+    .sheet-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;min-height:44px;touch-action:none}
+    .sheet-heading h2 {font-size:20px;font-weight:600;letter-spacing:-.02em}
+    .sheet-header-action {border:0;background:transparent;padding:0 4px;min-height:44px;color:var(--accent-ink);font-size:15px;font-weight:600;cursor:pointer;touch-action:manipulation}
+    .due-card {display:grid;align-items:center;gap:8px;min-height:64px;padding:10px 14px;border-radius:18px;background:var(--surface)}
+    .section-card {background:var(--surface);border-radius:20px;overflow:hidden}
+    /* A square input outline gets clipped by the card's rounded corners; ring the whole card instead. */
+    .section-card .fuel-input:focus-visible {outline:none !important}
+    .section-card:has(.fuel-input:focus) {box-shadow:0 0 0 2px var(--accent-ink)}
+    .section-card:has(.fuel-input[aria-invalid="true"]:focus) {box-shadow:0 0 0 2px var(--danger)}
+    .section-bar {display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;background:var(--ink-fill);color:var(--on-fill);font-size:12px;font-weight:700;letter-spacing:.08em}
+    .section-bar.due {background:var(--accent-action)}
+    .section-bar strong {margin-left:auto;font-size:11px;color:var(--on-fill)}
+    .section-bar label {color:var(--on-fill)}
+    .unit-pill button {text-transform:none}
+    .section-bar .calc-mode-pill {border-color:rgba(255,255,255,.55)}
+    .section-bar .calc-mode-pill button:not([aria-pressed=true]) {color:var(--on-fill)}
+    .section-bar .calc-mode-pill button[aria-pressed=true] {background:var(--surface);color:var(--text-black)}
+    .section-bar.due .calc-mode-pill button[aria-pressed=true] {color:var(--accent-ink)}
+    .section-card .due-card {border-radius:0}
+    .section-card .due-card:last-child {border-radius:0 0 20px 20px}
+    .section-card .due-card + .due-card {border-top:1px solid var(--border-gray)}
+    .section-card .category-row-action::after {border-radius:0}
+    .section-card .due-card:last-child .category-row-action::after {border-radius:0 0 20px 20px}
+    .mel-category {position:relative;grid-template-columns:40px max-content minmax(0,1fr)}
+    .deadline {justify-self:end;display:inline-flex;align-items:baseline;gap:.3em;font-size:clamp(15px,calc(7.5vw - 9px),20px);font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+    .interval-due {grid-template-columns:40px 1fr auto}
+    .interval-letter {display:grid;place-items:center;width:40px;height:40px;color:var(--accent-ink);font-size:23px;font-weight:700}
+    .interval-days {font-size:12px;font-weight:600;color:var(--text-muted)}
+    .mel-category .category-row-action:focus {outline:none !important}
+    .mel-category .category-row-action:focus-visible::after {outline:2px solid var(--accent-ink);outline-offset:-3px}
+    .category-row-action::after {content:"";position:absolute;inset:0;border-radius:18px}
+    .category-letter {position:relative;z-index:1}
+    .category-letter::after {content:"";position:absolute;inset:-2px}
+    .clock-control {position:relative}
+    .clock-control::after {content:"";position:absolute;inset:-5px 0}
+    .clock-control.clock-picker::after {inset:-11px -6px -11px -14px}
+    .sheet-description {font-size:14px;line-height:1.45;color:var(--text-muted)}
+    .sheet-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+    .sheet-actions button {border:0;border-radius:16px;min-height:48px;padding:8px 12px;font-size:15px;font-weight:600;background:var(--neutral-fill);cursor:pointer}
+    .sheet-actions .primary {background:var(--accent-action);color:var(--on-fill)}
+    .sheet-actions .destructive {background:var(--danger);color:var(--on-fill)}
+    .sheet-actions button:disabled {background:var(--neutral-fill);color:var(--text-subtle);cursor:default}
+    .calendar-sheet .sheet-heading {padding-inline:calc(100% / 14 - 12px)}
+    .calendar-sheet .sheet-header-action {padding:0}
+    .calendar-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-inline:calc(100% / 14 - 12px)}
+    .calendar-toolbar button {min-height:44px;border:0;background:transparent;border-radius:9px;cursor:pointer}
+    .calendar-toolbar button:disabled {opacity:.3;cursor:default}
+    .calendar-month {display:flex;align-items:center;gap:8px;padding:0;font-size:17px;font-weight:600}
+    .calendar-arrows {display:flex;gap:4px;margin-right:-11px}
+    .calendar-arrows button {display:grid;place-items:center;width:44px}
+    .calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:24px repeat(6,44px);row-gap:4px;text-align:center;touch-action:pan-y} /* always 6 week rows so the sheet height doesn't jump between months */
+    .calendar-weekday {color:var(--text-muted);font-size:11px;font-weight:600;line-height:24px}
+    .calendar-weekday[data-weekend="sunday"] {color:var(--sunday)}
+    .calendar-weekday[data-weekend="saturday"] {color:var(--saturday)}
+    .calendar-day {min-width:0;height:44px;display:grid;place-items:center;background:transparent;border:0;border-radius:50%;padding:0;color:var(--text-black);font-size:18px;font-variant-numeric:tabular-nums;cursor:pointer}
+    .calendar-day span {width:38px;max-width:100%;aspect-ratio:1;display:grid;place-items:center;border:1px solid transparent;border-radius:50%}
+    .calendar-day[data-weekend="sunday"] {color:var(--sunday)}
+    .calendar-day[data-weekend="saturday"] {color:var(--saturday)}
+    .calendar-day[aria-current="date"] span {border-color:var(--accent-action)}
+    .calendar-day[aria-pressed="true"] span {background:var(--accent-action);color:var(--on-fill);font-weight:600;border-color:var(--accent-action)}
+    .calendar-actions {grid-template-columns:1fr 2fr;gap:8px}
+    /* sized so the month/year view is as tall as the 6-row day view (toolbar is shorter here without arrows) */
+    .calendar-jump {position:relative;display:grid;grid-template-columns:120px 140px;justify-content:center;gap:4px;margin:8px 0;text-align:center;background:linear-gradient(transparent 138px,var(--page-bg) 138px,var(--page-bg) 174px,transparent 174px);border-radius:20px}
+    .calendar-wheel-column {min-width:0}
+    .calendar-wheel {height:312px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-snap-type:y mandatory;padding-block:138px;mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+    .calendar-wheel::-webkit-scrollbar {display:none}
+    .calendar-wheel:focus-visible {outline:2px solid var(--accent-ink);outline-offset:-2px;mask-image:none}
+    .calendar-wheel [role="option"] {height:36px;display:grid;place-items:center;scroll-snap-align:center;color:var(--text-muted);font-size:17px;cursor:pointer}
+    .calendar-wheel [aria-selected="true"] {color:var(--text-black);font-size:20px;font-weight:600}
+    .field-error {font-size:14px;color:var(--danger);margin-top:8px}
+    .calc-layout {--key-rows:6}
+    .time-calculator {--key-rows:5}
+    .calc-keypad {display:grid;flex:none;min-height:0;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(var(--key-rows),minmax(44px,1fr));gap:var(--calc-key-gap,8px);height:calc(var(--key-rows) * max(44px,var(--calc-key-height)) + (var(--key-rows) - 1) * var(--calc-key-gap))}
+    .tab-panel > .calc-layout {min-height:calc(96px + 6 * max(44px,var(--calc-key-height)) + 5 * var(--calc-key-gap)) !important}
+    .tab-panel > .calc-layout:has(.time-calculator) {min-height:calc(96px + 5 * max(44px,var(--calc-key-height)) + 4 * var(--calc-key-gap)) !important}
+    .regular-readout {overflow-wrap:anywhere}
+    .calc-placeholder {font-size:31px;font-weight:700;color:var(--text-subtle)}
+    @media(max-width:360px){.tour-controls{flex-wrap:wrap}.tour-btns{margin-left:auto}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+    .drawer-settings { margin-bottom:14px; border-radius:12px; background:var(--page-bg); }
+    .drawer-basis-row + .drawer-basis-row { border-top:1px solid var(--border-gray); }
+    .drawer-basis-row { width:100%; min-height:44px; padding:6px 12px; color:var(--text-black); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .drawer-basis-row strong { font-size:14px; font-weight:600; }
+    .drawer-basis-row .date-mode-pill { margin:0; border-color:var(--border-gray); background:var(--surface); }
+    .header-tz-dropdown { position:absolute; top:100%; right:0; margin-top:4px; z-index:200; width:min(320px, calc(100vw - 28px)); }
+    .header-tz-dropdown .drawer-tz-picker { border:1px solid var(--border-gray); border-radius:14px; box-shadow:0 8px 24px rgba(25,25,25,.12); max-height:min(460px, calc(100dvh - env(safe-area-inset-top) - 92px)); overflow-y:auto; overscroll-behavior:contain; background:var(--surface); }
+    .start-row { display:flex; align-items:center; gap:10px; min-height:56px; padding:8px 14px; background:var(--surface); }
+    .start-row .date-mode-pill { margin:0; border-color:var(--border-gray); }
+    .start-row .date-mode-pill button[aria-pressed=true] { background:var(--ink-fill); color:var(--on-fill); }
+    /* Dark mode: selected UTC/KST, TODAY/OTHER, g/cm³/kg/m³ pills are white with dark text. */
+    :root[data-theme="dark"] .section-bar .calc-mode-pill button[aria-pressed=true],
+    :root[data-theme="dark"] .start-row .date-mode-pill button[aria-pressed=true] { background:var(--text-black); color:var(--page-bg); }
+    .start-row .deadline { margin-left:auto; }
+    .start-date-button { margin-left:auto; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-black); font:inherit; cursor:pointer; }
+    .start-date-button svg { color:var(--text-black); }
+    .fuel-field-row { display:flex; align-items:center; background:var(--surface); }
+    .fuel-clear { width:44px; height:44px; flex:0 0 auto; margin-right:4px; border:0; border-radius:999px; background:transparent; color:var(--text-subtle); display:grid; place-items:center; cursor:pointer; }
+    .fuel-clear:active { background:var(--neutral-fill); color:var(--text-black); }
   </style>
 </head>
 <body>
-  <div id="root"></div>
-  <script src="config.js"></script>
-  <script src="app.js?v=20260815-layout-history-refresh-2"></script>
-  <script>
-    if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname !== 'localhost') {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js');
-      });
-    }
-  </script>
+  <div id="root"><div data-startup style="height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:var(--page-bg);color:var(--text-black)">
+    <span class="splash-mark" role="img" aria-label="Aircraft Timer"><span class="brand-wordmark"></span><span class="brand-wordmark splash-fill splash-line1"></span><span class="brand-wordmark splash-fill splash-line2"></span></span>
+    <p role="status" aria-live="polite" class="splash-status">Loading…</p>
+    <button type="button" hidden style="padding:12px 24px;font-size:16px">Retry / 다시 시도</button>
+    <noscript>JavaScript is required to use Aircraft Timer.</noscript>
+  </div></div>
+  <script src="config.js" defer></script>
+  <script src="boot.js" data-app-src="app.js?v=BUILD_ID" defer></script>
 </body>
 </html>

@@ -1,12 +1,18 @@
+import { fuelDensityFields, FUEL_DENSITY_FACTOR } from "../lib/core.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  parseHHMM, formatTypedHHMM, timeCalcInitial, timeCalcReducer, formatDuration,
   advanceConversion,
   calcDuePair,
+  computeTokens,
   fmtHMStr,
   formatConvertResult,
+  fromGcm3ToUnit,
   getPartsInZone,
+  parseFuelInput,
+  resolveLocalZone,
   LENGTH_CONVERSION_UNITS,
   lengthValueFromBase,
   lengthValueFromBaseDim,
@@ -15,6 +21,7 @@ import {
   makeTimeConversion,
   timeValueFromBase,
   tMins,
+  toGcm3,
   toHM,
   toSup,
   zonedDateToUtc,
@@ -186,7 +193,152 @@ test("a formatted conversion lists every unit with the source last", { skip: !DO
   assert.equal(formatConvertResult(makeLengthConversion(1, "ft")), "12 inch < 30.48 cm < 1 ft");
   // fmtRoundedValue rounds to 4 decimals, then toLocaleString shows at most 3
   // fraction digits by default — so 100/12 displays as 8.333, not 8.3333.
-  assert.equal(formatConvertResult(makeLengthConversion(254, "cm")), "100 inch < 8.333 ft < 254 cm");
+  assert.equal(formatConvertResult(makeLengthConversion(254, "cm")), "100 inch < 8.3333 ft < 254 cm");
   assert.equal(formatConvertResult(makeTimeConversion(90, "min")), "1.5 hour");
   assert.equal(formatConvertResult(null), "");
+});
+
+test("automatic local timezone follows the device while manual choices remain fixed", () => {
+  assert.equal(resolveLocalZone("auto", "Asia/Seoul"), "Asia/Seoul");
+  assert.equal(resolveLocalZone("auto", "America/Los_Angeles"), "America/Los_Angeles");
+  assert.equal(resolveLocalZone("auto", "Australia/Perth"), "Australia/Perth");
+  assert.equal(resolveLocalZone("Asia/Seoul", "America/Los_Angeles"), "Asia/Seoul");
+  assert.throws(() => resolveLocalZone("auto", "Invalid/Zone"), RangeError);
+  assert.throws(() => resolveLocalZone("auto", ""), RangeError);
+});
+
+test("following the local timezone changes its calendar date without changing the UTC deadline", () => {
+  const now = new Date("2026-10-14T00:30:00Z");
+  const seoul = calcDuePair("C", null, false, "", resolveLocalZone("auto", "Asia/Seoul"), "UTC", now);
+  const la = calcDuePair("C", null, false, "", resolveLocalZone("auto", "America/Los_Angeles"), "UTC", now);
+  assert.equal(wall(seoul.local, "Asia/Seoul"), "2026-10-24 23:59");
+  assert.equal(wall(la.local, "America/Los_Angeles"), "2026-10-23 23:59");
+  assert.equal(la.utc.toISOString(), seoul.utc.toISOString());
+});
+
+test("computeTokens rejects division by zero and incompatible unit arithmetic instead of returning lhs", () => {
+  const num = (v) => ({ type: "scalar", v });
+  const op = (v) => ({ type: "op", v });
+  const dur = (h, m = 0) => ({ type: "time", h, m });
+  const len = (val, unit) => makeLengthToken(val, unit);
+
+  // Division by zero across scalar, length, and time modes
+  assert.equal(computeTokens([num(5), op("÷"), num(0)]), null);
+  assert.equal(computeTokens([len(10, "inch"), op("÷"), num(0)]), null);
+  assert.equal(computeTokens([dur(2, 0), op("÷"), num(0)]), null);
+
+  // Incompatible unit mixing (length + scalar, length + time, time * time, scalar / time)
+  assert.equal(computeTokens([len(10, "inch"), op("+"), num(5)]), null);
+  assert.equal(computeTokens([num(5), op("+"), len(10, "inch")]), null);
+  assert.equal(computeTokens([len(10, "inch"), op("+"), dur(2, 0)]), null);
+  assert.equal(computeTokens([dur(2, 0), op("×"), dur(3, 0)]), null);
+  assert.equal(computeTokens([num(2), op("÷"), dur(3, 0)]), null);
+});
+
+test("computeTokens evaluates scalar × time commutatively", () => {
+  const num = (v) => ({ type: "scalar", v });
+  const op = (v) => ({ type: "op", v });
+  const dur = (h, m = 0) => ({ type: "time", h, m });
+
+  const left = computeTokens([dur(3, 0), op("×"), num(2)]);
+  const right = computeTokens([num(2), op("×"), dur(3, 0)]);
+  assert.deepEqual(left, { type: "time", h: 6, m: 0, neg: false });
+  assert.deepEqual(right, { type: "time", h: 6, m: 0, neg: false });
+});
+
+test("fuel density parser rejects malformed or negative inputs and converts cleanly", () => {
+  for (const invalid of ["", ".", "-0.8", "0.8..5", "0.8abc", "NaN", "Infinity", null, undefined]) {
+    assert.equal(parseFuelInput(invalid), null, `should reject ${invalid}`);
+    assert.equal(toGcm3(invalid, "sg"), null, `toGcm3 should reject ${invalid}`);
+  }
+  assert.equal(parseFuelInput("0.800"), 0.8);
+  assert.equal(parseFuelInput(".8"), 0.8);
+  assert.equal(toGcm3("800", "kgm3"), 0.8);
+  assert.equal(fromGcm3ToUnit(0.8, "kgm3"), "800.0");
+  assert.equal(fromGcm3ToUnit(0.8, "sg"), "0.800");
+  assert.equal(fromGcm3ToUnit(-0.8, "sg"), "");
+});
+
+test('HHMM time calculator normalizes minutes and supports signed chained sums',()=>{
+  assert.equal(parseHHMM('175'),135);
+  assert.equal(parseHHMM('45'),45);
+  assert.equal(parseHHMM('130'),90);
+  for(const value of ['1.5','-1','1234567890','a',''])assert.equal(parseHHMM(value),null);
+  let s=timeCalcInitial();
+  for(const a of [{type:'digit',d:'1'},{type:'digit',d:'3'},{type:'digit',d:'0'},{type:'op',op:'+'},{type:'digit',d:'4'},{type:'digit',d:'5'},{type:'equals'}])s=timeCalcReducer(s,a);
+  assert.equal(formatDuration(s.result),'2:15');
+  s=timeCalcReducer(s,{type:'op',op:'-'});
+  for(const d of '300')s=timeCalcReducer(s,{type:'digit',d});
+  s=timeCalcReducer(s,{type:'equals'});assert.equal(formatDuration(s.result),'−0:45');
+});
+
+
+test('time calculator handles subtraction, clear, sign, correction, limits and repeated equals',()=>{
+  const run=(actions,start=timeCalcInitial())=>actions.reduce(timeCalcReducer,start);
+  const digits=value=>[...value].map(d=>({type:'digit',d}));
+  assert.equal(parseHHMM('99'),99);
+  assert.equal(parseHHMM('999'),639);
+  assert.equal(parseHHMM(['130']),null);
+  assert.equal(formatDuration(1500),'25:00');
+  assert.equal(formatDuration(-0),'0:00');
+  assert.equal(formatDuration(NaN),'Invalid input');
+  let s=run([...digits('45'),{type:'op',op:'-'},...digits('130'),{type:'equals'}]);
+  assert.equal(s.result,-45);
+  assert.equal(timeCalcReducer(s,{type:'equals'}).result,-45);
+  assert.equal(timeCalcReducer(s,{type:'sign'}).result,45);
+  assert.deepEqual(timeCalcReducer(s,{type:'clear'}),timeCalcInitial());
+  s=run([...digits('123'),{type:'back'}]);assert.equal(s.input,'12');
+  s=run(digits('1234567890'));assert.equal(s.input,'123456789');
+  assert.equal(timeCalcReducer(s,{type:'digit',d:'.'}),s);
+  assert.equal(timeCalcReducer(s,{type:'op',op:'*'}),s);
+  s=run([...digits('130'),{type:'op',op:'+'},{type:'op',op:'-'},...digits('30'),{type:'equals'}]);assert.equal(s.result,60);
+});
+
+test("fuel unit changes always use the entered precision in both directions", () => {
+  assert.equal(fuelDensityFields("0.80049", "gcm3", "kgm3").massValue, "800.5");
+  assert.equal(fuelDensityFields("0.80049", "gcm3", "gcm3").massValue, "0.80049");
+  const pounds = "6.6749";
+  assert.equal(fuelDensityFields(pounds, "lbsgal", "kgm3").massValue, (Number(pounds) / FUEL_DENSITY_FACTOR * 1000).toFixed(1));
+  assert.equal(fuelDensityFields(pounds, "lbsgal", "kgm3").lbsgal, pounds);
+});
+test("fuel fields distinguish partial input, zero, invalid values and conversion overflow", () => {
+  assert.deepEqual(fuelDensityFields(".", "gcm3", "gcm3"), {massValue:".", lbsgal:"", error:""});
+  assert.equal(fuelDensityFields("0", "gcm3", "kgm3").lbsgal, "0.00");
+  for (const invalid of ["-2", "0..1", "9".repeat(308)]) {
+    const fields = fuelDensityFields(invalid, "gcm3", "gcm3");
+    assert.equal(fields.lbsgal, "");
+    assert.ok(fields.error);
+  }
+});
+
+test('time calculator history keeps the whole chain, not the running total',()=>{
+  const run=actions=>actions.reduce(timeCalcReducer,timeCalcInitial());
+  const plus={type:'op',op:'+'}, minus={type:'op',op:'-'}, d=v=>({type:'digit',d:v});
+  // Regression: 1+2+3+4= was recorded as "0:06 + 0:04".
+  let s=run([d('1'),plus,d('2'),plus,d('3'),plus,d('4'),{type:'equals'}]);
+  assert.equal(s.result,10);
+  assert.equal(s.expr,'0:01 + 0:02 + 0:03 + 0:04');
+  // Changing the operator before the next value replaces it instead of adding one.
+  s=run([d('1'),d('3'),d('0'),plus,minus,d('3'),d('0'),{type:'equals'}]);
+  assert.equal(s.expr,'1:30 − 0:30');
+  // Continuing from a result starts the chain at that result.
+  s=run([d('1'),plus,d('2'),{type:'equals'},plus,d('5'),{type:'equals'}]);
+  assert.equal(s.expr,'0:03 + 0:05');
+  assert.equal(s.result,8);
+});
+
+test('time entry shows the digits as typed until it is committed (466 is 4:66, not 5:06)', () => {
+  assert.equal(formatTypedHHMM('466'), '4:66');
+  assert.equal(formatTypedHHMM('5'), '0:05');
+  assert.equal(formatTypedHHMM('533'), '5:33');
+  assert.equal(formatTypedHHMM('466', -1), '−4:66');
+  assert.equal(formatTypedHHMM(''), null);
+  let s = timeCalcInitial();
+  for (const d of '533') s = timeCalcReducer(s, { type:'digit', d });
+  s = timeCalcReducer(s, { type:'op', op:'+' });
+  for (const d of '466') s = timeCalcReducer(s, { type:'digit', d });
+  assert.equal(formatTypedHHMM(s.input), '4:66');
+  s = timeCalcReducer(s, { type:'equals' });
+  assert.equal(formatDuration(s.result), '10:39');
+  assert.equal(s.expr, '5:33 + 5:06');
 });

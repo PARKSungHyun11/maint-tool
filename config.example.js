@@ -1,7 +1,5 @@
-// Copy this file to config.js and insert public client keys only.
-// config.js is intentionally ignored by git.
+// Optional public support configuration. No account or backend keys are used.
+// Copy to config.js (gitignored); never place private credentials in a public config.
 globalThis.__MAINT_TOOL_CONFIG__ = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
-  feedbackEmail: "",
+  feedbackEmail: "msha9163@gmail.com",
 };

@@ -1,0 +1,37 @@
+@font-face { font-family: "League Spartan"; font-weight: 100 900; font-display: swap; src: url(league-spartan.woff2) format("woff2"); }
+html, body { height: 100%; margin: 0; }
+body {
+  background: #f4f4f2;
+  color: #2b2b2e;
+  font: 14px/1.5 "League Spartan", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+main {
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  max-width: 720px;
+  margin: auto;
+  padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  overflow-wrap: anywhere;
+}
+.back-nav { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.back-nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+h1 { margin: 0 0 4px; font-size: 20px; font-weight: 700; line-height: 1.25; }
+h2 { margin: 16px 0 3px; font-size: 14px; font-weight: 600; }
+p, ul { margin: 0 0 8px; }
+ul { padding-inline-start: 18px; }
+li + li { margin-top: 3px; }
+.updated { color: #66666a; font-size: 12px; }
+a { color: #E8642A; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid #E8642A; outline-offset: 2px; }
+main:focus-visible { outline-offset: -3px; }
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  body { background: #121214; color: #ececea; }
+  .updated { color: #aeaeb3; }
+  a { color: #F0743A; }
+}

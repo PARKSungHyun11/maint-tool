@@ -1,8 +1,8 @@
 {
-  "appId": "com.parksunghyun.mainttool",
-  "appName": "Maint Tool",
+  "appId": "com.parksunghyun.aircrafttimer",
+  "appName": "Aircraft Timer",
   "webDir": "dist",
-  "backgroundColor": "#F2F4F7",
+  "backgroundColor": "#F4F4F2",
   "plugins": {
     "Keyboard": {
       "resize": "none"

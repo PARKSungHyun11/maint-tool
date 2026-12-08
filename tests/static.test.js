@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -54,7 +54,7 @@ test("the viewport does not disable user zoom", () => {
 });
 
 test("the app consumes pure calculation helpers instead of redefining them", () => {
-  for (const name of ["calcDuePair", "getOffsetMs", "getPartsInZone", "makeLengthConversion"]) {
+  for (const name of ["calcDuePair", "computeTokens", "getOffsetMs", "getPartsInZone", "standaloneConversionSheetFor", "fuelDensityFields"]) {
     assert.match(app, new RegExp(`import[\\s\\S]*?${name}[\\s\\S]*?from \\\"\\./lib/core\\.js\\\"`));
     assert.doesNotMatch(app, new RegExp(`(?:function|const)\\s+${name}\\b`));
   }
@@ -74,7 +74,10 @@ test("every service-worker precache entry exists", () => {
   const entries = [...staticBlock.matchAll(/assetUrl\('\.\/([^']*)'\)/g)]
     .map((match) => match[1])
     .filter(Boolean);
-  for (const entry of entries) assert.ok(existsSync(join(root, entry)), entry);
+  for (const entry of entries) {
+    assert.ok(existsSync(join(root, entry)) || (entry === "config.js" && existsSync(join(root, "config.example.js"))), entry);
+    if (existsSync(join(root, "dist"))) assert.ok(existsSync(join(root, "dist", entry)), `dist/${entry}`);
+  }
 });
 
 // The publish directory drifted once: netlify.toml still said "." long after
@@ -108,5 +111,35 @@ test("the publish directory carries every local asset index.html references", ()
   assert.ok(referenced.length > 0, "no local assets found in index.html");
   for (const asset of new Set(referenced)) {
     assert.ok(existsSync(join(root, outDir, asset)), `${outDir}/${asset} is missing from the build`);
+  }
+});
+
+test('production release uses one version for HTML and service worker with no inline JavaScript', () => {
+  if (!existsSync(join(root, 'dist/index.html'))) return;
+  const built = read('dist/index.html');
+  const version = built.match(/data-app-src="app.js\?v=([a-f0-9]{16})"/)?.[1];
+  assert.ok(version, 'missing production asset version');
+  assert.ok(read('dist/sw.js').includes(version), 'cache version differs from the HTML');
+  assert.doesNotMatch(built, /BUILD_ID/);
+  assert.doesNotMatch(built, /<script(?![^>]*\bsrc=)[^>]*>/);
+});
+
+test('web security policy blocks script injection, framing, and unused device permissions', () => {
+  const headers = read('_headers');
+  assert.match(headers, /script-src 'self';/);
+  assert.match(headers, /object-src 'none'/);
+  assert.match(headers, /frame-ancestors 'none'/);
+  assert.match(headers, /Permissions-Policy: camera=\(\), microphone=\(\), geolocation=\(\)/);
+});
+
+// iCloud Drive leaves stale conflict copies ("app 2.js", "_headers 2") beside the
+// originals. dist/ is both the Netlify publish directory and the Capacitor webDir,
+// so those copies deploy to the web and ride into the iOS and Android bundles.
+// Nothing else catches them: the asset check above only looks for missing files.
+test("no iCloud conflict copies reach the publish directory or the native bundles", () => {
+  for (const dir of ["dist", "ios/App/App/public", "android/app/src/main/assets/public"]) {
+    if (!existsSync(join(root, dir))) continue;
+    const copies = readdirSync(join(root, dir)).filter((name) => / \d+(\.|$)/.test(name));
+    assert.deepEqual(copies, [], `${dir} carries iCloud conflict copies`);
   }
 });
