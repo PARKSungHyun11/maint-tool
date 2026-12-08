@@ -131,7 +131,7 @@ function TimeText({ value, active, color }) {
   const digits = (pair, key) => [...pair].map((ch, i) => <span key={`${key}${i}`} style={{ display:"inline-flex", justifyContent:"center", width:7 }}>{ch}</span>);
   const colon = { display:"inline-flex", justifyContent:"center", width:5 };
   return (
-    <span style={{ display:"inline-flex", alignItems:"center", width:60, marginLeft:4, color:c, fontSize:12, fontWeight:600, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
+    <span style={{ display:"inline-flex", alignItems:"center", width:52, marginLeft:4, color:c, fontSize:12, fontWeight:600, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
       {digits(hh,"h")}<span style={colon}>:</span>{digits(mm,"m")}<span style={colon}>:</span>{digits(ss,"s")}
     </span>
   );
@@ -140,10 +140,6 @@ function TimeText({ value, active, color }) {
 function fmt29MAR(date) {
   if (!date||isNaN(date)) return "—";
   return fmtDateCompact(date.getUTCDate(), date.getUTCMonth(), date.getUTCFullYear());
-}
-
-function basisLabel(basis, localTz) {
-  return basis === "UTC" ? "UTC" : localTz.label;
 }
 
 function resolveBasisZone(basis, tzOffset) {
@@ -180,9 +176,11 @@ function DateBasisPill({ basis, setBasis, tzLabel, className = "calc-mode-pill d
   );
 }
 
-function ClockGlyph({ size = 20, strokeWidth = 1.5, style }) {
+// tight: crop the viewBox to the circle's outer edge, so `size` is the drawn circle (20px circle, 20px under the selected tab).
+function ClockGlyph({ size = 20, strokeWidth = 1.5, style, tight = false }) {
+  const p = strokeWidth / 2;
   return (
-    <svg width={size} height={size} viewBox="-2 -2 22 22" fill="none" aria-hidden="true" style={style}>
+    <svg width={size} height={size} viewBox={tight ? `${1.5-p} ${1.5-p} ${15+2*p} ${15+2*p}` : "-2 -2 22 22"} fill="none" aria-hidden="true" style={style}>
       <circle cx="9" cy="9" r="7.5" stroke="currentColor" strokeWidth={strokeWidth} />
       <line x1="9" y1="4.8" x2="9" y2="9.2" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
       <line x1="9" y1="9.2" x2="12.3" y2="11.2" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
@@ -208,13 +206,14 @@ function SectionConnector({ Icon = ArrowDown }) {
 
 // The app font has no tabular figures, so give each digit and the month fixed-width cells; dates then line up row to row.
 const DATE_DIGIT = { display:"inline-block", width:"0.59em", textAlign:"center" };
-const DATE_MONTH = { display:"inline-block", width:"2.06em", textAlign:"center" }; // widest month (NOV)
+// Hyphens sit inside the month cell so they hug the month; the slack from short months (JUL vs NOV) falls evenly outside.
+const DATE_MONTH = { display:"inline-block", width:"2.77em", textAlign:"center" }; // "-NOV-", the widest
 function Deadline({text, muted=false}) {
   const m = /^(\d\d)-([A-Z]{3})-(\d{4})$/.exec(text);
   const digits = s => [...s].map((ch,i) => <span key={i} style={DATE_DIGIT}>{ch}</span>);
   return (
     <span className="deadline" style={muted ? { color:TEXT_SUBTLE } : undefined} aria-label={m ? text : undefined}>
-      {m ? <span aria-hidden="true">{digits(m[1])}-<span style={DATE_MONTH}>{m[2]}</span>-{digits(m[3])}</span> : text}
+      {m ? <span aria-hidden="true">{digits(m[1])}<span style={DATE_MONTH}>-{m[2]}-</span>{digits(m[3])}</span> : text}
     </span>
   );
 }
@@ -251,8 +250,8 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
     <div style={{ width:"100%", maxWidth:520, margin:"0 auto", background:PAGE_BG, padding:"6px 14px 2px", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100 }}>
       <div style={{ display:"flex", alignItems:"center", gap:4, minWidth:0 }}>
         <button data-tour="menu-btn" onClick={onMenuClick} id="open-navigation-menu" aria-haspopup="dialog" aria-controls={menuOpen ? "navigation-menu" : undefined} aria-label="Open menu" aria-expanded={menuOpen}
-          style={{ width:44, height:44, marginLeft:-12, display:"flex", alignItems:"center", justifyContent:"center", background:"transparent", border:"none", color:TEXT_BLACK, cursor:"pointer", padding:0, flexShrink:0, WebkitTapHighlightColor:"transparent" }}>
-          <svg width="20" height="17" viewBox="0 0 20 17" fill="currentColor" aria-hidden="true">
+          style={{ width:44, height:44, marginLeft:-5, display:"flex", alignItems:"center", justifyContent:"center", background:"transparent", border:"none", color:TEXT_BLACK, cursor:"pointer", padding:0, flexShrink:0, WebkitTapHighlightColor:"transparent" }}>
+          <svg width="22" height="18.7" viewBox="0 0 20 17" fill="currentColor" aria-hidden="true">
             <rect x="0" y="0" width="20" height="3" rx="1.5" />
             <rect x="0" y="7" width="20" height="3" rx="1.5" />
             <rect x="0" y="14" width="20" height="3" rx="1.5" />
@@ -657,14 +656,13 @@ function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,setBas
 
 // Category A days: a bottom sheet with the app's own keypad, so the phone keyboard never
 // covers the list, and the deadline is previewed before the value is applied.
-function MelDaysSheet({ initial, startShown, preview, onSet, onClose }) {
+function MelDaysSheet({ initial, onSet, onClose }) {
   const [days,setDays]=useState(initial||"");
   const edited=useRef(false);
   const press=(k)=>{
     const first=!edited.current; edited.current=true;
     setDays(d=>k==="clear"?"":k==="back"?d.slice(0,-1):first?k:d.length>=4?d:(d==="0"?k:d+k));
   };
-  const due=days?preview(days):null;
   const key={ height:48, border:"none", borderRadius:16, background:PAGE_BG, color:TEXT_BLACK, fontSize:22, fontWeight:400, cursor:"pointer", fontFamily:"inherit", touchAction:"manipulation" };
   return (
     <BottomSheet title="CATEGORY A DAYS" onClose={onClose} onKeyDown={event=>{
@@ -677,10 +675,9 @@ function MelDaysSheet({ initial, startShown, preview, onSet, onClose }) {
         onSet(days);
       }
     }}>
-        <output aria-live="polite" style={{ display:"block", textAlign:"center", margin:"6px 0 2px", fontSize:56, fontWeight:400, lineHeight:1.1, fontVariantNumeric:"tabular-nums", color:days?TEXT_BLACK:TEXT_SUBTLE }}>
+        <output aria-live="polite" style={{ display:"block", textAlign:"center", margin:"6px 0 16px", fontSize:56, fontWeight:400, lineHeight:1.1, fontVariantNumeric:"tabular-nums", color:days?TEXT_BLACK:TEXT_SUBTLE }}>
           {days||"0"}<span style={{ fontSize:20, color:TEXT_MUTED, marginLeft:6 }}>{Number(days)===1 ? "day" : "days"}</span>
         </output>
-        <div style={{ textAlign:"center", fontSize:14, color:TEXT_MUTED, minHeight:20, marginBottom:14 }}>{due?`${startShown} → ${due}`:`From ${startShown} · Enter MEL days`}</div>
         <div role="group" aria-label="Days keypad" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:8, marginBottom:12 }}>
           {["1","2","3","4","5","6","7","8","9"].map(k=><button key={k} type="button" style={key} onClick={()=>press(k)}>{k}</button>)}
           <button type="button" style={{...key, fontSize:15, fontWeight:600, color:TEXT_MUTED}} onClick={()=>press("clear")}>CLEAR</button>
@@ -716,7 +713,6 @@ function MelTab({basis, setBasis, tzOffset}) {
   const [customDays,setCustomDays]=useState("");
   const startDate = useStartDateState();
   const [showDaysSheet,setShowDaysSheet]=useState(false);
-  const startShown = formatStartDate(startDate.useCustom, startDate.customDate, resolveBasisZone(basis, tzOffset));
   const dueText=(c,days=customDays)=>{
     if(c==="A"&&!days) return null;
     const pair=calcDuePair(c,days,startDate.useCustom,startDate.customDate,tzOffset.zone,basis);
@@ -730,8 +726,7 @@ function MelTab({basis, setBasis, tzOffset}) {
       startDate={startDate}
       dataTour="mel-cats"
       footer={showDaysSheet && (
-        <MelDaysSheet initial={customDays} startShown={startShown}
-          preview={(days)=>{ const d=dueText("A",days); return d?`${d} (${basisLabel(basis, tzOffset)})`:null; }}
+        <MelDaysSheet initial={customDays}
           onSet={(days)=>{ setCustomDays(days); setShowDaysSheet(false); }}
           onClose={()=>setShowDaysSheet(false)} />
       )}
@@ -965,7 +960,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
   const historyTrigger = useRef(null);
   const historyBack = useRef(null);
   const historyButton=<button ref={historyTrigger} type="button" aria-expanded={showHistory} aria-label="Open history" onClick={()=>setShowHistory(v=>!v)} style={{ background:"none", border:"none", cursor:"pointer", padding:0, lineHeight:1, color:TEXT_BLACK, display:"flex", alignItems:"flex-start", justifyContent:"flex-start", flexShrink:0, minWidth:44, minHeight:44 }}>
-            <ClockGlyph size={22} strokeWidth={1.4} />
+            <ClockGlyph size={20} strokeWidth={1.13} tight style={{ marginLeft:6, marginTop:3 }} />
           </button>;
   const displayToolbar=<div className="calc-display-toolbar">{historyButton}{modeControl}</div>;
   const handleTimeAction=action=>{
@@ -1873,7 +1868,7 @@ function App() {
         onTouchEnd={handleTouchEnd}
         style={{ height:"var(--app-height, 100dvh)", paddingTop:"env(safe-area-inset-top)", paddingBottom:"env(safe-area-inset-bottom)", paddingLeft:"env(safe-area-inset-left)", paddingRight:"env(safe-area-inset-right)", background:PAGE_BG, fontFamily:"inherit", display:"flex", flexDirection:"column", overflow:"hidden", touchAction:"pan-y", transform:"translate3d(0, 0, 0)", transition:"transform 180ms ease-out", willChange:"transform" }}>
         <Header tzActive={tzActive} setTzActive={setTzActive} selectedTz={selectedTz} tzSelection={tzSelection} setTzSelection={setTzSelection} onTitleClick={()=>switchTab("actime")} onMenuClick={()=>setMenuOpen(true)} menuOpen={menuOpen} />
-        <div style={{ flexShrink:0, width:"100%", maxWidth:520, margin:"0 auto", padding:"6px 14px 2px", boxSizing:"border-box" }}>
+        <div style={{ flexShrink:0, width:"100%", maxWidth:520, margin:"0 auto", padding:"6px 14px 0", boxSizing:"border-box" }}>
         <nav aria-label="Calculators" className="h-tabs" style={{ display:"flex", gap:2, background:APP_BLUE_BG, borderRadius:999, padding:3 }}>
           {TABS.map(({id,label})=>{
             const active=tab===id;

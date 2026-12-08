@@ -35,7 +35,6 @@ test('app opens directly into Calc with no login gate, preserves local storage k
   assert.match(app, /function OnboardingGuide\(/);
   assert.match(app, /function SideMenu\(/);
   assert.match(app, /badge: "Menu · Support & Legal"/);
-  assert.match(app, /basis === "UTC" \? "UTC" : localTz\.label/);
   assert.match(app, /shouldTriggerFirstLaunchOnboarding/);
   assert.match(app, /tour-spotlight/);
   assert.match(app, /aria-label="Skip quick guide"/);
