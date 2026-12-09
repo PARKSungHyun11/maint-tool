@@ -1,4 +1,4 @@
-import { parseDayCount } from '../lib/core.js';
+import { parseDayCount, NEF_MOI_DEFAULT_DAYS } from '../lib/core.js';
 
 export function validCalcHistory(value) {
   if (!Array.isArray(value)) return [];
@@ -16,11 +16,13 @@ export function validCalcHistory(value) {
   return out;
 }
 
+export const DEFAULT_CALCULATOR_SETTINGS = Object.freeze({ nefMoiName: 'NEF·MOI', nefMoiDays: NEF_MOI_DEFAULT_DAYS });
+
 export function calculatorSettings(value) {
   value = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
-    nefMoiName: typeof value?.nefMoiName === 'string' && value.nefMoiName.trim() ? value.nefMoiName.trim().slice(0, 18) : 'NEF·MOI',
-    nefMoiDays: parseDayCount(value?.nefMoiDays) ?? 240,
+    nefMoiName: typeof value?.nefMoiName === 'string' && value.nefMoiName.trim() ? value.nefMoiName.trim().slice(0, 18) : DEFAULT_CALCULATOR_SETTINGS.nefMoiName,
+    nefMoiDays: parseDayCount(value?.nefMoiDays) ?? DEFAULT_CALCULATOR_SETTINGS.nefMoiDays,
   };
 }
 

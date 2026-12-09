@@ -4,7 +4,7 @@ import {
   FLIGHT_LOG_CURRENT_KEY,
   FLIGHT_LOG_DRAFTS_KEY,
 } from "./flight-log.js";
-import { ONBOARDING_STORAGE_KEY, parseOnboardingState } from "./saved-state.js";
+import { DEFAULT_CALCULATOR_SETTINGS, ONBOARDING_STORAGE_KEY, parseOnboardingState } from "./saved-state.js";
 
 const env = globalThis.__MAINT_TOOL_CONFIG__ || {};
 const CALCULATOR_SETTINGS_KEY = "maintToolCalculatorSettingsV1";
@@ -64,7 +64,7 @@ export const localStore = {
   drafts: jsonSlot(FLIGHT_LOG_DRAFTS_KEY, []),
   currentDraft: jsonSlot(FLIGHT_LOG_CURRENT_KEY, null),
   account: jsonSlot(FLIGHT_LOG_ACCOUNT_KEY, null),
-  calculatorSettings: jsonSlot(CALCULATOR_SETTINGS_KEY, { nefMoiName: "NEF·MOI", nefMoiDays: 240 }),
+  calculatorSettings: jsonSlot(CALCULATOR_SETTINGS_KEY, DEFAULT_CALCULATOR_SETTINGS),
   authMeta: jsonSlot(AUTH_META_KEY, null),
   onboarding: jsonSlot(ONBOARDING_STORAGE_KEY, null, parseOnboardingState),
 };

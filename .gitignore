@@ -23,3 +23,6 @@ android/keystore.properties
 
 # Build evidence, store binaries (AAB/IPA/xcarchive) and screenshots: large, regenerable, kept locally
 release/
+
+# Swift package build output (ios/WatchCore)
+ios/WatchCore/.build/

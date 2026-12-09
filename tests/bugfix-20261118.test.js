@@ -15,7 +15,7 @@ test('negative duration stays negative when continuing a result',()=>{
  assert.equal(core.computeTokens([...next.tokens,{type:'time',h:0,m:30}]).neg,true);
  assert.equal(core.tMins(next.tokens[0]),-60);
 });
-test('negative duration expressions retain their visible sign',()=>assert.equal(core.fmtHMShort({h:1,m:30,neg:true}),'-1hour 30min'));
+test('negative duration expressions retain their visible sign',()=>assert.equal(core.fmtHMStr({h:1,m:30,neg:true}),'-1hour 30min'));
 test('negative converted minutes do not get counted twice',()=>{
  const sheet=core.standaloneConversionSheetFor({tokens:[],unitType:null,hPart:0,buffer:'61',negativeEntry:true});
  assert.equal(sheet.source,'-61min');

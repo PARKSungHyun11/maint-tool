@@ -102,6 +102,16 @@ if (process.env.ASC_KEY_PATH && process.env.ASC_KEY_ID && process.env.ASC_ISSUER
   );
 }
 
+// The Apple Watch app must ride inside the iPhone app; fail before export if it is missing.
+function checkWatchApp() {
+  const watchPlist = join(archivePath, "Products/Applications/App.app/Watch/WatchApp.app/Info.plist");
+  if (!existsSync(watchPlist)) {
+    console.error("Error: Watch/WatchApp.app is missing from archived App.app");
+    process.exit(1);
+  }
+  run("plutil", ["-lint", watchPlist], "Verify archived Apple Watch app Info.plist");
+}
+
 if (preflight) {
   run(
     "xcodebuild",
@@ -109,7 +119,7 @@ if (preflight) {
       "-project", "ios/App/App.xcodeproj",
       "-scheme", "App",
       "-configuration", "Release",
-      "-sdk", "iphoneos",
+      "-destination", "generic/platform=iOS",
       "-archivePath", archivePath,
       "CODE_SIGNING_ALLOWED=NO",
       "clean", "archive",
@@ -123,6 +133,7 @@ if (preflight) {
     process.exit(1);
   }
   run("plutil", ["-lint", join(appBundle, "Info.plist"), join(appBundle, "PrivacyInfo.xcprivacy")], "Verify archived bundle plists");
+  checkWatchApp();
   console.log(`\n[OK] Preflight archive verified at: ${archivePath}`);
   process.exit(0);
 }
@@ -133,7 +144,7 @@ run(
     "-project", "ios/App/App.xcodeproj",
     "-scheme", "App",
     "-configuration", "Release",
-    "-sdk", "iphoneos",
+    "-destination", "generic/platform=iOS",
     "-archivePath", archivePath,
     `DEVELOPMENT_TEAM=${rawTeamId}`,
     "CODE_SIGN_STYLE=Automatic",
@@ -143,6 +154,7 @@ run(
   ],
   `Archive signed Release build for Team ${rawTeamId}`,
 );
+checkWatchApp();
 
 const exportTemplate = readFileSync(join(root, "ios/App/ExportOptions-AppStore.plist"), "utf8");
 const exportOptionsPath = join(outDir, "ExportOptions.plist");

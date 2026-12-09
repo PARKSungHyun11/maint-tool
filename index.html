@@ -132,7 +132,7 @@
     .drawer-header { display:flex; align-items:center; justify-content:space-between; padding:16px 14px 12px 18px; border-bottom:1px solid var(--border-gray); background:var(--surface); flex:0 0 auto; }
     .drawer-header button { position:relative; width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:8px; background:transparent; color:var(--text-black); cursor:pointer; }
     .drawer-header button::after { content:""; position:absolute; inset:-4px; }
-    .drawer-scroll { flex:1 1 auto; min-height:0; width:100%; max-width:100%; padding:14px 14px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
+    .drawer-scroll { flex:1 1 auto; min-height:0; width:100%; max-width:100%; padding:14px 14px calc(4px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-x:none; overscroll-behavior-y:contain; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
     .fuel-input:focus::placeholder { opacity:0; }
     @keyframes spotlightPulse {
       0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,.72), 0 0 0 2.5px #fff, 0 0 0 6px rgba(255,255,255,.28); }
@@ -318,8 +318,9 @@
     .start-row .deadline { margin-left:auto; }
     .start-date-button { margin-left:auto; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-black); font:inherit; cursor:pointer; }
     .start-date-button svg { color:var(--text-black); }
+    .tab-btn { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
     .fuel-field-row { display:flex; align-items:center; background:var(--surface); }
-    .fuel-clear { width:44px; height:44px; flex:0 0 auto; margin-right:4px; border:0; border-radius:999px; background:transparent; color:var(--text-subtle); display:grid; place-items:center; cursor:pointer; }
+    .fuel-clear { width:44px; height:44px; flex:0 0 auto; margin-left:4px; border:0; border-radius:999px; background:transparent; color:var(--text-subtle); display:grid; place-items:center; cursor:pointer; }
     .fuel-clear:active { background:var(--neutral-fill); color:var(--text-black); }
   </style>
 </head>

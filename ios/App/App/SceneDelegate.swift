@@ -83,6 +83,7 @@ let pageBackground = UIColor { traits in
 final class AppBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(AppearancePlugin())
+        bridge?.registerPluginInstance(WatchSyncPlugin())
         // capacitor.config.json backgroundColor is light-only; use the theme colour so a dark device never flashes light before the page paints.
         webView?.isOpaque = false
         webView?.backgroundColor = pageBackground

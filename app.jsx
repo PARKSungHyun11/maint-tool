@@ -1,5 +1,4 @@
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
-import { timeCalcReducer, timeCalcInitial, formatDuration } from "./lib/core.js";
 import TimeCalculator from "./src/time-calculator.jsx";
 import React, { useState, useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -7,9 +6,9 @@ import { createRoot } from "react-dom/client";
 import { Keyboard } from "@capacitor/keyboard";
 import {
   ArrowDown, ArrowsDownUp, BookOpenText, Calculator, CaretDown, CaretLeft, CaretRight,
-  CalendarCheck, ClipboardText, Clock, Drop,
-  EnvelopeSimple, Lifebuoy,
-  ShieldCheck, X,
+  CalendarCheck, Clock, Drop,
+  EnvelopeSimple, FileText, LockSimple, Question,
+  X,
 } from "@phosphor-icons/react";
 import {
   localStore,
@@ -18,10 +17,12 @@ import {
 } from "./src/app-services.js";
 import {
   calcReducer, initCalc, equalsTokens, formatTokens,
+  timeCalcReducer, timeCalcInitial, formatDuration,
   standaloneConversionSheetFor,
   calcDuePair,
   computeTokens,
-  fmtLength,
+  fmt29MAR,
+  fmtUnitValue,
   fmtLengthStr,
   fmtNum,
   fmtResultStr,
@@ -30,6 +31,7 @@ import {
   getPartsInZone,
   resolveLocalZone,
   pad,
+  MEL_CATEGORY_DAYS,
 } from "./lib/core.js";
 import { TZ_LIST, matchesTzSearch, findTz, liveTz, fmtTimeZone } from "./src/timezones.js";
 
@@ -39,9 +41,9 @@ import {
   shouldTriggerFirstLaunchOnboarding,
   validCalcHistory,
   calculatorSettings,
+  DEFAULT_CALCULATOR_SETTINGS,
 } from "./src/saved-state.js";
 
-const MON3   = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 const TZ_STORAGE_KEY = "maintTimerSelectedTz";
 const TZ_MODE_STORAGE_KEY = "maintTimerTzMode";
 const CALC_HISTORY_STORAGE_KEY = "maintToolCalcHistory";
@@ -76,6 +78,12 @@ function writeStorage(key, value) {
   try { localStorage.setItem(key, value); } catch {}
 }
 
+// A string setting kept in localStorage: `parse` maps the saved value (or null) to a valid one.
+function useStoredState(key, parse) {
+  const [value, setValue] = useState(() => parse(readStorage(key)));
+  return [value, next => { setValue(next); writeStorage(key, next); }];
+}
+
 function calendarToday(zone) {
   const { year, month, day } = getPartsInZone(new Date(), zone);
   return `${year}-${pad(month)}-${pad(day)}T00:00`;
@@ -105,12 +113,6 @@ function dismissKeyboard() {
 }
 
 const UTC_OFFSET_CACHE = new Map();
-const fmtDateCompact = (day, month, year) => `${pad(day)}-${MON3[month]}-${year}`;
-function fmt29MAR(date, timeZone="UTC") {
-  if (!date||isNaN(date)) return "—";
-  const p = getPartsInZone(date, timeZone);
-  return fmtDateCompact(p.day, p.month-1, p.year);
-}
 function fmtUtcOffset(date, timeZone) {
   const minuteKey = Math.floor(date.getTime() / 60000);
   const cached = UTC_OFFSET_CACHE.get(timeZone);
@@ -308,14 +310,8 @@ function TzPicker({ tzSelection, onChoose }) {
   </div>;
 }
 
-const IS={ width:"100%", boxSizing:"border-box", background:SURFACE, border:`1px solid ${SOFT_LINE}`, borderRadius:16, padding:"11px 14px", color:TEXT_BLACK, fontSize:16, outline:"none", fontFamily:"inherit" };
-
-const MEL_CATS={
-  A:{ days:null },
-  B:{ days:3 },
-  C:{ days:10 },
-  D:{ days:120 },
-};
+// Category A has no fixed interval: the mechanic sets it per defect.
+const MEL_CATS = { A:null, ...MEL_CATEGORY_DAYS };
 
 
 
@@ -729,7 +725,7 @@ function MelTab({basis, setBasis, tzOffset}) {
       )}
     >
       <div>
-        {Object.entries(MEL_CATS).map(([c,rc])=>{
+        {Object.entries(MEL_CATS).map(([c,days])=>{
           const on=picked===c;
           const due=dueText(c);
           const isA=c==="A";
@@ -741,7 +737,7 @@ function MelTab({basis, setBasis, tzOffset}) {
                 ? <DaysPickerTrigger label={customDays?dayCountLabel(customDays):"Set days"}
                     ariaLabel={customDays?`Change category A interval, ${dayCountLabel(customDays)}`:"Set category A days"}
                     onClick={()=>setShowDaysSheet(true)} />
-                : <span className="interval-days">{dayCountLabel(rc.days)}</span>}
+                : <span className="interval-days">{dayCountLabel(days)}</span>}
               <Deadline text={due || "-"} muted={!due} />
             </div>
           );
@@ -760,8 +756,8 @@ function MoiNefTab({basis, setBasis, tzOffset, config, onConfigChange}) {
   return (
     <DueDateSection basis={basis} setBasis={setBasis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card"
       footer={showDaysSheet && (
-        <MelDaysSheet title={`${config.nefMoiName} DAYS`} initial={String(config.nefMoiDays)} resetTo={240}
-          onSet={(days)=>{ onConfigChange({ ...config, nefMoiDays: days === "" ? 240 : Number(days) }); setShowDaysSheet(false); }}
+        <MelDaysSheet title={`${config.nefMoiName} DAYS`} initial={String(config.nefMoiDays)} resetTo={DEFAULT_CALCULATOR_SETTINGS.nefMoiDays}
+          onSet={(days)=>{ onConfigChange({ ...config, nefMoiDays: days === "" ? DEFAULT_CALCULATOR_SETTINGS.nefMoiDays : Number(days) }); setShowDaysSheet(false); }}
           onClose={()=>setShowDaysSheet(false)} />
       )}>
       <div className="due-card interval-due">
@@ -788,7 +784,7 @@ function MoiNameSheet({ initial, onSet, onClose }) {
     ];
     return ()=>subs.forEach(p=>p.then(h=>h.remove()).catch(()=>{}));
   },[]);
-  const save=()=>onSet(name.trim() || "NEF·MOI");
+  const save=()=>onSet(name.trim() || DEFAULT_CALCULATOR_SETTINGS.nefMoiName);
   return (
     <BottomSheet title="RENAME" className="rename-sheet" onClose={onClose}>
       <input aria-label="Tool name" value={name} maxLength={18} autoFocus enterKeyHint="done"
@@ -834,9 +830,12 @@ function conversionSheetHistoryItem(sheet) {
     kind:"convert",
   };
 }
+const UNIT_TEXT = "m\\.sec|hour|min|inch|ft|cm|sec|%|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+";
+const UNIT_SPLIT = new RegExp(`(${UNIT_TEXT})`);
+const UNIT_PART = new RegExp(`^(?:${UNIT_TEXT})$`);
 function renderExpressionText(text, unitStyle={}, textStyle={}) {
-  return text.split(/(m\.sec|hour|min|inch|ft|cm|sec|%|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)/).map((part,i)=>
-    part==="m.sec"||part==="hour"||part==="min"||part==="inch"||part==="ft"||part==="cm"||part==="sec"||part==="%"||/^[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+$/.test(part)
+  return text.split(UNIT_SPLIT).map((part,i)=>
+    UNIT_PART.test(part)
       ? <span key={i} style={{ color:ACCENT, fontWeight:CALC_FONT_WEIGHT, ...unitStyle }}>{part}</span>
       : <span key={i} style={{ fontWeight:CALC_FONT_WEIGHT, ...textStyle }}>{part}</span>
   );
@@ -964,10 +963,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     if (tc.length <= 1) return null;
     return computeTokens(tc);
   })();
-  const convertDisplay = (() => {
-    if (calc.unitType !== null && calc.unitValue !== null) return fmtLength(calc.unitValue, calc.unitType);
-    return null;
-  })();
+  const convertDisplay = calc.unitType !== null && calc.unitValue !== null ? fmtUnitValue(calc.unitValue, calc.unitType) : null;
 
 
   const modeControl = (
@@ -1223,29 +1219,24 @@ function AcTimeTab({mode,onModeChange,active=true}) {
 
 // ─── Fuel Density Converter ───────────────────────────────────────────────────
 const MASS_UNITS = { gcm3:{ label:"g/cm³", placeholder:"0.800" }, kgm3:{ label:"kg/m³", placeholder:"800.0" } };
+const MASS_UNIT_OPTIONS = Object.entries(MASS_UNITS).map(([value, info]) => ({ value, label: info.label }));
 const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
 
-function FuelDensityTab() {
-  const [massUnit, setMassUnit] = useState(()=>readStorage(FUEL_MASS_UNIT_STORAGE_KEY)==="kgm3"?"kgm3":"gcm3");
+function FuelDensityTab({ massUnit, setMassUnit }) {
   const [entry, setEntry] = useState({value:"", unit:massUnit});
   const {massValue, lbsgal, error} = fuelDensityFields(entry.value, entry.unit, massUnit);
-  const selectUnit = (unit) => {
-    if (unit===massUnit) return;
-    setMassUnit(unit);
-    writeStorage(FUEL_MASS_UNIT_STORAGE_KEY, unit);
-  };
   const clearFuel = () => setEntry({ unit:massUnit, value:"" });
-  const fieldStyle = {...IS, background:SURFACE, border:"none", borderRadius:0, fontSize:28, fontWeight:400, letterSpacing:"-0.02em", padding:"12px 14px 12px 22px", flex:"1 1 auto", minWidth:0};
+  const fieldStyle = {width:"100%", boxSizing:"border-box", color:TEXT_BLACK, outline:"none", fontFamily:"inherit", background:SURFACE, border:"none", borderRadius:0, fontSize:28, fontWeight:400, letterSpacing:"-0.02em", padding:"12px 22px 12px 8px", textAlign:"right", flex:"1 1 auto", minWidth:0};
   const renderFieldRow = ({ id, value, placeholder, invalid, clearLabel, onValue }) => (
     <div className="fuel-field-row">
-      <input className="fuel-input" id={id} enterKeyHint="done" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
-        aria-invalid={invalid} aria-describedby={error ? "fuel-error" : undefined} style={fieldStyle} inputMode="decimal"
-        placeholder={entry.value ? "—" : placeholder} value={value} onChange={e=>onValue(e.target.value)} />
       {entry.value && (
         <button type="button" className="fuel-clear" aria-label={clearLabel} onPointerDown={e=>e.preventDefault()} onClick={clearFuel}>
           <X size={16} weight="bold" />
         </button>
       )}
+      <input className="fuel-input" id={id} enterKeyHint="done" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
+        aria-invalid={invalid} aria-describedby={error ? "fuel-error" : undefined} style={fieldStyle} inputMode="decimal"
+        placeholder={entry.value ? "—" : placeholder} value={value} onChange={e=>onValue(e.target.value)} />
     </div>
   );
   // Same layout as MEL / NEF·MOI: black-bar card → black arrow → orange-bar card.
@@ -1258,8 +1249,8 @@ function FuelDensityTab() {
             label="Fuel density unit"
             className="calc-mode-pill date-mode-pill unit-pill"
             value={massUnit}
-            onChange={selectUnit}
-            options={Object.entries(MASS_UNITS).map(([value, info]) => ({ value, label: info.label }))}
+            onChange={setMassUnit}
+            options={MASS_UNIT_OPTIONS}
           />
         </div>
         {renderFieldRow({
@@ -1603,6 +1594,8 @@ const DATE_BASIS_KEY = "aircraftTimeDateBasis";
 const THEME_KEY = "aircraftTimeTheme";
 // iOS: native override so the status bar text and the band above the web view match the chosen theme (SceneDelegate.swift AppearancePlugin).
 const Appearance = registerPlugin("Appearance");
+// iOS only: shares the date basis, local time zone and NEF·MOI settings with the Apple Watch app.
+const WatchSync = registerPlugin("WatchSync");
 function SupportRowContent({ Icon, label }) {
   return (
     <>
@@ -1617,11 +1610,11 @@ function SupportInfoPanel({ onSendFeedback, activeTab }) {
   const rememberTab = () => { try { sessionStorage.setItem(RETURN_TAB_KEY, activeTab); } catch {} };
   return (
     <div className="drawer-bottom-dock" onClick={event => { if (event.target.closest("a[href]")) rememberTab(); }}>
-      <div className="drawer-section-label">SUPPORT</div>
+      <div className="drawer-section-label">ABOUT</div>
       <div className="drawer-support-list">
-        <a href="support.html" className="drawer-support-item"><SupportRowContent Icon={Lifebuoy} label="Support" /></a>
-        <a href="privacy.html" className="drawer-support-item"><SupportRowContent Icon={ShieldCheck} label="Privacy policy" /></a>
-        <a href="terms.html" className="drawer-support-item"><SupportRowContent Icon={ClipboardText} label="Terms of use" /></a>
+        <a href="support.html" className="drawer-support-item"><SupportRowContent Icon={Question} label="Support" /></a>
+        <a href="privacy.html" className="drawer-support-item"><SupportRowContent Icon={LockSimple} label="Privacy policy" /></a>
+        <a href="terms.html" className="drawer-support-item"><SupportRowContent Icon={FileText} label="Terms of use" /></a>
         <button type="button" onClick={onSendFeedback} className="drawer-support-item"><SupportRowContent Icon={EnvelopeSimple} label="Feedback" /></button>
       </div>
       <div className="drawer-footer-meta">
@@ -1632,7 +1625,7 @@ function SupportInfoPanel({ onSendFeedback, activeTab }) {
   );
 }
 
-function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel="NEF·MOI", moiDays=240, onRenameMoi, basis, setBasis, localTz, theme, setTheme }) {
+function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, onRenameMoi, basis, setBasis, localTz, theme, setTheme, massUnit, setMassUnit }) {
   const onCloseRef = useRef(onClose);
   const drawerRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -1750,6 +1743,11 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel="NEF·MOI", 
               <DateBasisPill basis={basis} setBasis={setBasis} tzLabel={localTz.label} />
             </div>
             <div className="drawer-basis-row">
+              <strong>Density Unit</strong>
+              <SegmentedPill label="Density unit" className="calc-mode-pill date-mode-pill unit-pill" value={massUnit} onChange={setMassUnit}
+                options={MASS_UNIT_OPTIONS} />
+            </div>
+            <div className="drawer-basis-row">
               <strong>Theme</strong>
               <SegmentedPill label="Theme" className="calc-mode-pill date-mode-pill" value={theme} onChange={setTheme}
                 options={[{ value:"light", label:"Light" }, { value:"dark", label:"Dark" }, { value:"auto", label:"Auto" }]} />
@@ -1770,7 +1768,7 @@ function App() {
       return TAB_IDS.includes(back) ? back : "actime";
     } catch { return "actime"; }
   });
-  const [calcMode,setCalcMode]=useState(()=>readStorage("aircraftTimeCalcMode")==="time"?"time":"multi"); // default NORMAL; the last mode used is kept
+  const [calcMode,setCalcMode]=useStoredState("aircraftTimeCalcMode", v=>v==="time"?"time":"multi"); // default NORMAL; the last mode used is kept
   const [menuOpen,setMenuOpen]=useState(false);
   const [onboardingState, setOnboardingState] = useState(readOnboardingStateSync);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -1779,10 +1777,10 @@ function App() {
   const [slideDir,setSlideDir]=useState(0);
 
   const [tzActive,setTzActive]=useState({UTC:true,KST:true});
-  const [basis,setBasisState]=useState(()=>readStorage(DATE_BASIS_KEY)==="LOCAL"?"LOCAL":"UTC");
-  const setBasis=next=>{ setBasisState(next); writeStorage(DATE_BASIS_KEY,next); };
-  const [theme,setThemeState]=useState(()=>{ const t=readStorage(THEME_KEY); return t==="auto"||t==="dark"?t:"light"; }); // first install: light
-  const setTheme=next=>{ setThemeState(next); writeStorage(THEME_KEY,next); window.applyTheme?.(); };
+  const [basis,setBasis]=useStoredState(DATE_BASIS_KEY, v=>v==="LOCAL"?"LOCAL":"UTC");
+  const [massUnit,setMassUnit]=useStoredState(FUEL_MASS_UNIT_STORAGE_KEY, v=>v==="kgm3"?"kgm3":"gcm3");
+  const [theme,storeTheme]=useStoredState(THEME_KEY, t=>t==="auto"||t==="dark"?t:"light"); // first install: light
+  const setTheme=next=>{ storeTheme(next); window.applyTheme?.(); };
   useEffect(()=>{ if (Capacitor.getPlatform()==="ios") Appearance.set({ style:theme }).catch(()=>{}); },[theme]);
   // Android draws edge-to-edge: the page paints behind the status bar, so only its icon colour needs to follow the theme (system changes too when on Auto).
   useEffect(()=>{
@@ -1812,13 +1810,29 @@ function App() {
       document.removeEventListener("visibilitychange", refreshZone);
     };
   },[]);
-  const [moiConfig,setMoiConfig]=useState({nefMoiName:"NEF·MOI",nefMoiDays:240});
+  const [moiConfig,setMoiConfig]=useState(DEFAULT_CALCULATOR_SETTINGS);
   const [renamingMoi,setRenamingMoi]=useState(false);
   useEffect(()=>{ let mounted=true; localStore.calculatorSettings.get().then(saved=>{ if(mounted) setMoiConfig(calculatorSettings(saved)); }); return()=>{mounted=false;}; },[]);
   const saveMoiConfig=next=>{ const clean=calculatorSettings(next); setMoiConfig(clean); localStore.calculatorSettings.set(clean).catch(()=>{}); };
   const moiTabLabel=moiConfig.nefMoiName;
   const swipeRef = useRef({});
+  // Long-press (500 ms, <=10px drift) on the NEF·MOI tab opens RENAME; the click that follows must not switch tabs.
+  const pressRef = useRef({});
+  const tabPress = id => id!=="moi" ? {} : {
+    onPointerDown:e=>{ const p=pressRef.current; clearTimeout(p.timer); p.x=e.clientX; p.y=e.clientY; p.fired=false;
+      p.timer=setTimeout(()=>{ p.fired=true; setRenamingMoi(true); },500); },
+    onPointerMove:e=>{ const p=pressRef.current; if(p.timer && Math.hypot(e.clientX-p.x,e.clientY-p.y)>10){ clearTimeout(p.timer); p.timer=0; } },
+    onPointerUp:()=>clearTimeout(pressRef.current.timer),
+    onPointerCancel:()=>clearTimeout(pressRef.current.timer),
+    // iOS would turn this touch into a click on the just-opened sheet's backdrop and close it.
+    onTouchEnd:e=>{ if(pressRef.current.fired) e.preventDefault(); },
+    onContextMenu:e=>e.preventDefault(),
+  };
   const tzOffset = liveTz(findTz(selectedTz));
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== "ios") return;
+    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit }).catch(() => {});
+  }, [basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit]);
 
   useEffect(() => {
     let mounted = true;
@@ -1922,6 +1936,8 @@ function App() {
         localTz={tzOffset}
         theme={theme}
         setTheme={setTheme}
+        massUnit={massUnit}
+        setMassUnit={setMassUnit}
       />
       <OnboardingGuide
         open={guideOpen}
@@ -1943,7 +1959,7 @@ function App() {
             const active=tab===id;
             const displayLabel=id==="moi"?moiTabLabel:label;
             return (
-              <button key={id} onClick={()=>switchTab(id)} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:17, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
+              <button key={id} className="tab-btn" {...tabPress(id)} onClick={()=>{ if(id==="moi" && pressRef.current.fired){ pressRef.current.fired=false; return; } switchTab(id); }} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:17, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
                 {displayLabel}
               </button>
             );
@@ -1960,9 +1976,9 @@ function App() {
           style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
         >
           {id==="mel"    && <MelTab    basis={basis} setBasis={setBasis} tzOffset={tzOffset} />}
-          {id==="fuel"   && <FuelDensityTab />}
+          {id==="fuel"   && <FuelDensityTab massUnit={massUnit} setMassUnit={setMassUnit} />}
           {id==="moi"    && <MoiNefTab basis={basis} setBasis={setBasis} tzOffset={tzOffset} config={moiConfig} onConfigChange={saveMoiConfig} />}
-          {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={next=>{setCalcMode(next);writeStorage("aircraftTimeCalcMode",next);}} />}
+          {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={setCalcMode} />}
         </section>)}
       </div>
     </>
