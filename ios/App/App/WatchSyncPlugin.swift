@@ -7,7 +7,10 @@ import WatchConnectivity
 public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     public let identifier = "WatchSyncPlugin"
     public let jsName = "WatchSync"
-    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise)]
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+    ]
     private var pending: [String: Any]?
 
     public override func load() {
@@ -27,6 +30,15 @@ public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
         ]
         DispatchQueue.main.async { self.pending = ctx; self.flush() }  // pending is only touched on main
         call.resolve()
+    }
+
+    /// Whether a watch is paired and whether this app is on it (false until the session activates).
+    @objc func status(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let s = WCSession.isSupported() ? WCSession.default : nil
+            let ready = s?.activationState == .activated
+            call.resolve(["paired": ready && s!.isPaired, "installed": ready && s!.isWatchAppInstalled])
+        }
     }
 
     private func flush() {

@@ -21,6 +21,7 @@ const STATIC = [
   assetUrl('./icon-aircraft-time-uppercase-192.png'),
   assetUrl('./icon-aircraft-time-uppercase-512.png'),
   assetUrl('./brand-wordmark.png'),
+  assetUrl('./watch-preview.png'),
   assetUrl('./league-spartan.woff2')
 ];
 const LEGACY = ['maint-v1', 'maint-v2-actime', 'maint-v3-aircraft-time', 'maint-v4-aircraft-time-uppercase', 'maint-v5-auto-local-time'];

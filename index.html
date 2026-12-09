@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Aircraft Timer" />
   <meta name="theme-color" content="#F4F4F2" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-aircraft-time-uppercase-192.png" />
   <link rel="apple-touch-icon" href="icon-aircraft-time-uppercase-192.png" />
@@ -20,7 +20,7 @@
   <style>
     :root {
       /* Unified warm-neutral + cockpit-orange palette (no cool Tailwind grays). */
-      --text-black: #2B2B2E;
+      --text-black: #303033;
       --text-muted: #66666A;
       --text-subtle: #9A9A9C;
       --page-bg: #F4F4F2;
@@ -30,15 +30,15 @@
       --accent-action: #E8642A;
       --danger: #B4232B;
       --surface: #FFFFFF;          /* cards, keys, sheets */
-      --ink-fill: #2B2B2E;         /* dark filled bars, active tab/pill */
+      --ink-fill: #303033;         /* dark filled bars, active tab/pill */
       --on-fill: #FFFFFF;          /* text on --ink-fill or orange */
       --accent-soft: #FCEDE5;
       --accent-muted: #EC8E64;
       --accent-border: #E8642A55;
-      --ink-border: #2B2B2E40;
+      --ink-border: #30303340;
       --sunday: #B4232B;
       --saturday: #1756A6;
-      --wordmark-color: #2B2B2E;
+      --wordmark-color: #303033;
       --splash-gray: #D6D6D2;
       --key-operator: #66666A;    /* − + × ÷ key text: gray on light, white on dark */
       color-scheme: light dark;
@@ -50,7 +50,7 @@
       --text-black: #ECECEA;
       --text-muted: #AEAEB3;
       --text-subtle: #808086;
-      --page-bg: #121214;
+      --page-bg: #161618;
       --surface: #2C2C2F;
       --neutral-fill: #3A3A3D;
       --border-gray: #404044;
@@ -168,7 +168,7 @@
     .drawer-section-label { padding:0 8px 4px; font-size:11px; font-weight:700; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; }
     .drawer-section-label:has(+ .drawer-nav-list) { padding-bottom:13px; } /* TOOLS → row = row → icon = 13px */
     .drawer-nav-list { display:flex; flex-direction:column; gap:0; }
-    .drawer-nav-item { width:100%; min-height:44px; padding:10px 12px 10px 13px; border:0; border-radius:10px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:11px; font:inherit; text-align:left; cursor:pointer; transition:background 120ms ease; }
+    .drawer-nav-item { width:100%; min-height:44px; padding:13px; border:0; border-radius:999px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:11px; font:inherit; text-align:left; cursor:pointer; transition:background 120ms ease; }
     .drawer-nav-item:active { background:var(--page-bg); }
     .drawer-nav-item.active { background:var(--accent-action); color:var(--on-fill); }
     .drawer-nav-icon { display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); flex-shrink:0; }
@@ -179,13 +179,20 @@
     .drawer-nav-item.active .drawer-nav-meta { font-size:11px; font-weight:600; color:var(--on-fill); }
     .drawer-nav-split { padding:0; gap:0; cursor:default; }
     .drawer-nav-split > button { min-height:44px; border:0; background:transparent; color:inherit; font:inherit; cursor:pointer; display:flex; align-items:center; }
-    .drawer-nav-split > button:first-child { gap:11px; padding:10px 0 10px 13px; text-align:left; min-width:0; }
+    .drawer-nav-split > button:first-child { gap:11px; padding:13px 0 13px 13px; text-align:left; min-width:0; }
     .drawer-nav-split .drawer-nav-title { flex:0 1 auto; }
-    .drawer-nav-edit { width:36px; justify-content:center; padding:0; color:inherit; opacity:.75; }
-    .drawer-nav-fill { flex:1; justify-content:flex-end; padding:0 12px 0 0; }
+    .drawer-nav-edit { width:44px; justify-content:center; padding:0; color:inherit; opacity:.75; }
+    .drawer-nav-fill { flex:1; justify-content:flex-end; padding:0 13px 0 0; }
+    .watch-link {display:flex;align-items:center;gap:13px}
+    .watch-link {width:100%;flex:none;margin:10px 0 4px;border:0;background:var(--page-bg);color:var(--text-black);border-radius:18px;text-align:left;font:inherit;font-size:15px;font-weight:650;padding:12px;cursor:pointer}
+    .watch-link span {flex:1}
+    .watch-link small {display:block;color:var(--text-muted);font-size:13px;font-weight:500;margin-top:4px}
+    .watch-preview {width:40px;border-radius:11px;box-shadow:0 0 0 3px #434346}
+    .tour-title {margin-bottom:6px}
+    @media(max-width:360px){.tour-dots .tour-dot{width:12px}}
     .drawer-bottom-dock { margin-top:7px; flex:0 0 auto; padding:14px 0 0; border-top:1px solid var(--border-gray); }
     .drawer-support-list { display:flex; flex-direction:column; gap:0; padding:3.5px 0; }
-    .drawer-support-item { width:100%; min-height:23px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:9px; font:inherit; text-align:left; text-decoration:none; cursor:pointer; transition:background 120ms ease; }
+    .drawer-support-item { width:100%; min-height:22px; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:9px; font:inherit; text-align:left; text-decoration:none; cursor:pointer; transition:background 120ms ease; }
     .drawer-support-item:active { background:var(--neutral-fill); }
     .drawer-support-icon { display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); flex-shrink:0; }
     .drawer-support-label { flex:1; font-size:13px; font-weight:600; color:var(--text-black); }
@@ -245,6 +252,19 @@
     .section-card .category-row-action::after {border-radius:0}
     .section-card .due-card:last-child .category-row-action::after {border-radius:0 0 20px 20px}
     .mel-category {position:relative;grid-template-columns:40px max-content minmax(0,1fr)}
+    .date-cells {display:inline-grid;grid-template-columns:auto .4em auto .4em auto;align-items:baseline;text-align:center;letter-spacing:0;font-kerning:none}
+    .about-page {position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page-bg);color:var(--text-black);transition:transform 240ms cubic-bezier(.22,.72,.2,1);touch-action:pan-y;overscroll-behavior:contain}
+    .about-page::backdrop {background:transparent}
+    .about-page[open] {animation:aboutIn 230ms cubic-bezier(.22,.72,.2,1)}
+    @keyframes aboutIn {from {translate:100% 0} to {translate:0 0}}
+    .about-page main {height:100%;max-width:720px;margin:auto;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:0 20px max(28px,env(safe-area-inset-bottom));font-size:16px;line-height:1.45;overflow-wrap:anywhere;outline:none}
+    .about-page .back-nav {position:sticky;top:0;margin:0;background:var(--page-bg);padding-top:max(8px,env(safe-area-inset-top))}
+    .about-page .back-nav a {display:inline-flex;min-height:44px;align-items:center;text-decoration:none;font-weight:600}
+    .about-page a {color:var(--accent-ink)}
+    .about-page h1 {font-size:24px;margin:6px 0 12px}
+    .about-page h2 {font-size:18px;margin:20px 0 6px}
+    .about-page p,.about-page ul {margin:0 0 10px}
+    .about-page ul {padding-left:20px}
     .deadline {justify-self:end;display:inline-flex;align-items:baseline;gap:.3em;font-size:clamp(15px,calc(7.5vw - 9px),20px);font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
     .interval-due {position:relative;grid-template-columns:40px 1fr auto} /* keeps the days button's full-row tap area inside this row */
     .interval-letter {display:grid;place-items:center;width:40px;height:40px;color:var(--accent-ink);font-size:23px;font-weight:700}
@@ -319,9 +339,11 @@
     .start-date-button { margin-left:auto; display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-black); font:inherit; cursor:pointer; }
     .start-date-button svg { color:var(--text-black); }
     .tab-btn { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
-    .fuel-field-row { display:flex; align-items:center; background:var(--surface); }
-    .fuel-clear { width:44px; height:44px; flex:0 0 auto; margin-left:4px; border:0; border-radius:999px; background:transparent; color:var(--text-subtle); display:grid; place-items:center; cursor:pointer; }
-    .fuel-clear:active { background:var(--neutral-fill); color:var(--text-black); }
+    .fuel-field-row {display:flex;align-items:center;background:var(--surface);padding:0 14px}
+    .fuel-field-row .fuel-input {flex:1;min-width:0;width:0;color:var(--text-black);font-family:inherit;text-align:right;background:transparent;border:0;border-radius:0;padding:12px 0;min-height:54px}
+    .fuel-bar {justify-content:flex-start}
+    .fuel-bar .calc-mode-pill {margin-left:0}
+    .fuel-fixed-unit {border-radius:999px;background:var(--on-fill);color:var(--accent-action);font-size:12px;font-weight:600;line-height:22px;padding:0 10px}
   </style>
 </head>
 <body>

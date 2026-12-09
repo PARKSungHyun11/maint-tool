@@ -4,6 +4,8 @@ import WatchCore
 @main
 struct AircraftTimerWatchApp: App {
     @StateObject private var settings = WatchSettings()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var launching = true
     var body: some Scene {
         WindowGroup {
             TabView {
@@ -14,6 +16,13 @@ struct AircraftTimerWatchApp: App {
             }
             .tabViewStyle(.page)
             .overlay(alignment: .topTrailing) { ClockBlock() }
+            .overlay {
+                if launching && !reduceMotion {
+                    LaunchWordmark { launching = false }
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
+            }
             .environmentObject(settings)
             .tint(Color.accentOrange)
         }
@@ -26,7 +35,7 @@ struct AircraftTimerWatchApp: App {
 struct ClockBlock: View {
     var body: some View {
         GeometryReader { g in
-            Color.black
+            Color.watchSurface
                 .frame(width: 50, height: g.size.height * 0.124 + 3)
                 .padding(.trailing, g.size.width * 0.082 - 3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -37,7 +46,43 @@ struct ClockBlock: View {
 }
 
 extension Color {
+    static let watchSurface = Color(white: 0.025)
     static let accentOrange = Color(red: 0xE8 / 255, green: 0x64 / 255, blue: 0x2A / 255)
     static let keyGray = Color(white: 0.2)
 }
 
+
+// The four pages mount immediately. A tap dismisses the one-off animation without entering a hidden key.
+private struct LaunchWordmark: View {
+    let finish: () -> Void
+    @State private var filling = false
+
+    var body: some View {
+        ZStack {
+            Color.watchSurface.ignoresSafeArea()
+            Image("Wordmark").resizable().scaledToFit().foregroundStyle(.gray.opacity(0.4))
+                .overlay {
+                    Image("Wordmark").resizable().scaledToFit().foregroundStyle(Color.accentOrange)
+                        .mask {
+                            GeometryReader { g in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    ForEach([0, 1], id: \.self) { line in
+                                        Rectangle()
+                                            .frame(width: filling ? g.size.width : 0, height: g.size.height * (line == 0 ? 0.42 : 0.58))
+                                            .animation(.timingCurve(0.4, 0, 0.4, 1, duration: 0.7).delay(Double(line) * 0.7), value: filling)
+                                    }
+                                }
+                            }
+                        }
+                }
+                .frame(width: 122)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: finish)
+        .task {
+            filling = true
+            do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
+            withAnimation(.easeOut(duration: 0.12)) { finish() }
+        }
+    }
+}

@@ -1,3 +1,6 @@
+import supportPage from "./support.html?raw";
+import privacyPage from "./privacy.html?raw";
+import termsPage from "./terms.html?raw";
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import TimeCalculator from "./src/time-calculator.jsx";
 import React, { useState, useEffect, useReducer, useRef } from "react";
@@ -187,14 +190,13 @@ function SectionConnector({ Icon = ArrowDown }) {
 
 // Each digit and the month get fixed-width cells so dates line up row to row.
 const DATE_DIGIT = { display:"inline-block", width:"0.59em", textAlign:"center" };
-// Hyphens sit inside the month cell so they hug the month; the slack from short months (JUL vs NOV) falls evenly outside.
-const DATE_MONTH = { display:"inline-block", width:"2.77em", textAlign:"center" }; // "-NOV-", the widest
+const DATE_LETTER = { ...DATE_DIGIT, width:".66em" }; // one cell per month letter so every row lines up; M (.76em) overhangs a little
 function Deadline({text, muted=false}) {
   const m = /^(\d\d)-([A-Z]{3})-(\d{4})$/.exec(text);
   const digits = s => fixedCells(s, DATE_DIGIT);
   return (
     <span className="deadline" style={muted ? { color:TEXT_SUBTLE } : undefined} aria-label={m ? text : undefined}>
-      {m ? <span aria-hidden="true">{digits(m[1])}<span style={DATE_MONTH}>-{m[2]}-</span>{digits(m[3])}</span> : text}
+      {m ? <span aria-hidden="true" className="date-cells"><span>{digits(m[1])}</span><span>-</span><span>{fixedCells(m[2], DATE_LETTER)}</span><span>-</span><span>{digits(m[3])}</span></span> : text}
     </span>
   );
 }
@@ -451,7 +453,7 @@ function useSwipeDismiss({ axis, onDismiss, canStart, stopPropagation = false, r
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
   const isDown = axis === "down";
-  const sign = isDown ? 1 : -1;
+  const sign = axis === "left" ? -1 : 1;
 
   useEffect(() => {
     dragRef.current = null;
@@ -1225,53 +1227,35 @@ const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
 function FuelDensityTab({ massUnit, setMassUnit }) {
   const [entry, setEntry] = useState({value:"", unit:massUnit});
   const {massValue, lbsgal, error} = fuelDensityFields(entry.value, entry.unit, massUnit);
-  const clearFuel = () => setEntry({ unit:massUnit, value:"" });
-  const fieldStyle = {width:"100%", boxSizing:"border-box", color:TEXT_BLACK, outline:"none", fontFamily:"inherit", background:SURFACE, border:"none", borderRadius:0, fontSize:28, fontWeight:400, letterSpacing:"-0.02em", padding:"12px 22px 12px 8px", textAlign:"right", flex:"1 1 auto", minWidth:0};
-  const renderFieldRow = ({ id, value, placeholder, invalid, clearLabel, onValue }) => (
-    <div className="fuel-field-row">
-      {entry.value && (
-        <button type="button" className="fuel-clear" aria-label={clearLabel} onPointerDown={e=>e.preventDefault()} onClick={clearFuel}>
-          <X size={16} weight="bold" />
-        </button>
-      )}
-      <input className="fuel-input" id={id} enterKeyHint="done" onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
-        aria-invalid={invalid} aria-describedby={error ? "fuel-error" : undefined} style={fieldStyle} inputMode="decimal"
-        placeholder={entry.value ? "—" : placeholder} value={value} onChange={e=>onValue(e.target.value)} />
-    </div>
-  );
-  // Same layout as MEL / NEF·MOI: black-bar card → black arrow → orange-bar card.
+  const densityCard = (metric, value) => {
+    const unit = metric ? massUnit : "lbsgal";
+    const id = metric ? "fuel-metric" : "fuel-us";
+    const label = metric ? MASS_UNITS[unit].label : "lb/US gal";
+    const editing = metric === (entry.unit !== "lbsgal");
+    return (
+      <div className="section-card">
+        {/* The unit pill is the card's label; the number sits on the right. */}
+        <div className={metric ? "section-bar fuel-bar" : "section-bar due fuel-bar"}>
+          {metric ? <SegmentedPill label="Fuel density unit" className="calc-mode-pill date-mode-pill unit-pill"
+            value={massUnit} onChange={setMassUnit} options={MASS_UNIT_OPTIONS} />
+            : <span className="fuel-fixed-unit">{label}</span>}
+        </div>
+        <div className="fuel-field-row">
+          <input className="fuel-input" id={id} inputMode="decimal" enterKeyHint="done"
+            aria-label={`Density in ${label}`} aria-invalid={!!error && editing}
+            aria-describedby={error ? "fuel-error" : undefined}
+            onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
+            placeholder={entry.value ? "—" : metric ? MASS_UNITS[unit].placeholder : "6.68"}
+            value={value} onChange={e=>setEntry({unit,value:e.target.value})} />
+        </div>
+      </div>
+    );
+  };
   return (
     <div data-tour="fuel-card" style={{ marginTop:6 }}>
-      <div className="section-card">
-        <div className="section-bar">
-          <label htmlFor="fuel-metric">DENSITY</label>
-          <SegmentedPill
-            label="Fuel density unit"
-            className="calc-mode-pill date-mode-pill unit-pill"
-            value={massUnit}
-            onChange={setMassUnit}
-            options={MASS_UNIT_OPTIONS}
-          />
-        </div>
-        {renderFieldRow({
-          id:"fuel-metric", value:massValue, placeholder:MASS_UNITS[massUnit].placeholder,
-          invalid:!!error && entry.unit!=="lbsgal", clearLabel:"Clear metric density",
-          onValue:v=>setEntry({unit:massUnit,value:v}),
-        })}
-      </div>
+      {densityCard(true, massValue)}
       <SectionConnector Icon={ArrowsDownUp} />
-      <div className="section-card">
-        <div className="section-bar due">
-          <label htmlFor="fuel-us" style={{ flex:1 }}>DENSITY</label>
-          <SegmentedPill label="US density unit" className="calc-mode-pill date-mode-pill unit-pill" value="lbsgal" onChange={()=>{}}
-            options={[{ value:"lbsgal", label:"lb/US gal" }]} />
-        </div>
-        {renderFieldRow({
-          id:"fuel-us", value:lbsgal, placeholder:"6.68",
-          invalid:!!error && entry.unit==="lbsgal", clearLabel:"Clear US gallon density",
-          onValue:v=>setEntry({unit:"lbsgal",value:v}),
-        })}
-      </div>
+      {densityCard(false, lbsgal)}
       {error && <p id="fuel-error" className="field-error" role="status">{error}</p>}
     </div>
   );
@@ -1333,7 +1317,7 @@ const GUIDE_STEPS = [
     radius: 20,
     pad: 6,
     title: "NEF·MOI Due Date",
-    desc: "The due date counts calendar days from the start date.",
+    desc: "Count calendar days from the start date. Press and hold the NEF·MOI tab to rename it.",
   },
   {
     id: "fuel-card",
@@ -1361,7 +1345,7 @@ const GUIDE_KO = {
   "calc-display": "130은 1:30, 175는 2:15입니다.",
   "calc-units": "TIME은 시간, NORMAL은 일반·단위 계산입니다. 시계를 누르면 기록이 나옵니다.",
   "mel-cats": "A~D 마감일을 한 번에 봅니다. A는 눌러서 일수를 정합니다.",
-  "moi-card": "시작일부터 달력 날짜로 셉니다.",
+  "moi-card": "시작일부터 달력 날짜로 셉니다. 위쪽 NEF·MOI 탭을 길게 누르면 이름을 바꿀 수 있어요.",
   "fuel-card": "한 칸에 입력하면 다른 칸이 자동 환산됩니다.",
   "menu-btn": "도구 전환, 기준 시간·테마 설정, 지원.",
 };
@@ -1399,6 +1383,10 @@ function measureTourTarget(targetName, pad = 6) {
     right: clampedLeft + clampedWidth,
     bottom: clampedTop + clampedHeight,
   };
+}
+
+function WatchPreview() {
+  return <img src="watch-preview.png" alt="" className="watch-preview" />;
 }
 
 function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
@@ -1588,7 +1576,52 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
   );
 }
 
-const RETURN_TAB_KEY = "aircraftTimeReturnTab";
+// Only bundled documents are mounted. Keep the app and drawer alive beneath them.
+const aboutPages = { "support.html":supportPage, "privacy.html":privacyPage, "terms.html":termsPage };
+function openDocument(event, push) {
+  const href = event.target.closest("a")?.getAttribute("href");
+  if (!Object.prototype.hasOwnProperty.call(aboutPages, href) || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  push(href);
+}
+
+function AboutPage({ page, push, pop }) {
+  const ref = useRef(null);
+  const [closing, setClosing] = useState(false);
+  const close = () => setClosing(true);
+  const { offset, dragging, handlers } = useSwipeDismiss({
+    axis:"right", onDismiss:close, canStart:e=>e.touches[0].clientX <= 32, stopPropagation:true, resetKey:page,
+  });
+  useEffect(() => {
+    const dialog = ref.current;
+    const previous = document.activeElement;
+    const main = new DOMParser().parseFromString(aboutPages[page === "watch" ? "support.html" : page], "text/html").querySelector("main");
+    if (page === "watch") {
+      const section = main.querySelector("#apple-watch");
+      const title = document.createElement("h1");
+      title.textContent = "Apple Watch";
+      section.querySelector("h2").replaceWith(title);
+      main.replaceChildren(main.querySelector(".back-nav"),section);
+    }
+    const back = main.querySelector(".back-nav a");
+    back.textContent = "← Back";
+    back.addEventListener("click", e=>{e.preventDefault(); close();});
+    dialog.replaceChildren(main);
+    dialog.setAttribute("aria-label", main.querySelector("h1").textContent);
+    dialog.showModal();
+    main.focus({preventScroll:true});
+    return () => { dialog.close(); previous?.focus({preventScroll:true}); };
+  }, [page]);
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(pop, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 245);
+    return () => clearTimeout(timer);
+  }, [closing, pop]);
+  return <dialog className="about-page" ref={ref} onCancel={e=>{e.preventDefault(); close();}}
+    onClick={e=>openDocument(e,push)} {...handlers}
+    style={{ transform:closing?"translateX(100%)":`translateX(${offset}px)`, transition:dragging?"none":undefined }} />;
+}
+
 const DATE_BASIS_KEY = "aircraftTimeDateBasis";
 // Read by theme.js before first paint; "auto" follows the device, unset (first install) is light.
 const THEME_KEY = "aircraftTimeTheme";
@@ -1606,10 +1639,9 @@ function SupportRowContent({ Icon, label }) {
   );
 }
 
-function SupportInfoPanel({ onSendFeedback, activeTab }) {
-  const rememberTab = () => { try { sessionStorage.setItem(RETURN_TAB_KEY, activeTab); } catch {} };
+function SupportInfoPanel({ onSendFeedback, push }) {
   return (
-    <div className="drawer-bottom-dock" onClick={event => { if (event.target.closest("a[href]")) rememberTab(); }}>
+    <div className="drawer-bottom-dock" onClick={event=>openDocument(event,push)}>
       <div className="drawer-section-label">ABOUT</div>
       <div className="drawer-support-list">
         <a href="support.html" className="drawer-support-item"><SupportRowContent Icon={Question} label="Support" /></a>
@@ -1625,9 +1657,22 @@ function SupportInfoPanel({ onSendFeedback, activeTab }) {
   );
 }
 
-function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, onRenameMoi, basis, setBasis, localTz, theme, setTheme, massUnit, setMassUnit }) {
+function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, onRenameMoi, basis, setBasis, theme, setTheme, massUnit, setMassUnit }) {
   const onCloseRef = useRef(onClose);
   const drawerRef = useRef(null);
+  const [pages, setPages] = useState([]);
+  // Apple Watch card: only when a watch is paired and Aircraft Timer is not on it yet (checked each time the menu opens).
+  const [watchCard, setWatchCard] = useState(false);
+  useEffect(() => {
+    if (!open || Capacitor.getPlatform() !== "ios") return;
+    WatchSync.status().then(s => setWatchCard(s.paired && !s.installed)).catch(() => setWatchCard(false));
+  }, [open]);
+  const push = page => setPages(stack => {
+    const previous = stack.indexOf(page);
+    return previous < 0 ? [...stack, page] : stack.slice(0, previous + 1);
+  });
+  const pop = React.useCallback(()=>setPages(stack=>stack.slice(0,-1)), []);
+
   const closeButtonRef = useRef(null);
   onCloseRef.current = onClose;
   const { offset: dragX, dragging, handlers: swipeHandlers } = useSwipeDismiss({
@@ -1650,6 +1695,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
     const closeButton = closeButtonRef.current;
     closeButton?.focus({ preventScroll: true });
     const onKeyDown = (event) => {
+      if (drawer.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current?.();
@@ -1739,11 +1785,11 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
           <section className="drawer-settings" aria-label="Settings">
             <div className="drawer-section-label">SETTINGS</div>
             <div className="drawer-basis-row">
-              <strong>Standard Time</strong>
-              <DateBasisPill basis={basis} setBasis={setBasis} tzLabel={localTz.label} />
+              <strong>Standard time</strong>
+              <DateBasisPill basis={basis} setBasis={setBasis} tzLabel="LOCAL" />
             </div>
             <div className="drawer-basis-row">
-              <strong>Density Unit</strong>
+              <strong>Density unit</strong>
               <SegmentedPill label="Density unit" className="calc-mode-pill date-mode-pill unit-pill" value={massUnit} onChange={setMassUnit}
                 options={MASS_UNIT_OPTIONS} />
             </div>
@@ -1753,7 +1799,11 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
                 options={[{ value:"light", label:"Light" }, { value:"dark", label:"Dark" }, { value:"auto", label:"Auto" }]} />
             </div>
           </section>
-          <SupportInfoPanel onSendFeedback={sendFeedback} activeTab={activeTab} />
+          {watchCard && <button type="button" className="watch-link" onClick={()=>push("watch")} aria-haspopup="dialog">
+            <WatchPreview /><span>Apple Watch<small>Setup &amp; features</small></span><CaretRight size={15} weight="bold" />
+          </button>}
+          <SupportInfoPanel onSendFeedback={sendFeedback} push={push} />
+          {pages.map((page,i)=><AboutPage key={i} page={page} push={push} pop={pop} />)}
         </div>
       </aside>
     </div>
@@ -1761,13 +1811,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
 }
 
 function App() {
-  const [tab,setTab]=useState(()=>{
-    try {
-      const back=sessionStorage.getItem(RETURN_TAB_KEY);
-      sessionStorage.removeItem(RETURN_TAB_KEY);
-      return TAB_IDS.includes(back) ? back : "actime";
-    } catch { return "actime"; }
-  });
+  const [tab,setTab]=useState("actime");
   const [calcMode,setCalcMode]=useStoredState("aircraftTimeCalcMode", v=>v==="time"?"time":"multi"); // default NORMAL; the last mode used is kept
   const [menuOpen,setMenuOpen]=useState(false);
   const [onboardingState, setOnboardingState] = useState(readOnboardingStateSync);
@@ -1933,7 +1977,6 @@ function App() {
         onRenameMoi={()=>setRenamingMoi(true)}
         basis={basis}
         setBasis={setBasis}
-        localTz={tzOffset}
         theme={theme}
         setTheme={setTheme}
         massUnit={massUnit}

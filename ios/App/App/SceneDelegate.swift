@@ -73,10 +73,10 @@ let dimmedBackground = UIColor { traits in
         : UIColor(red: 68.0 / 255.0, green: 68.0 / 255.0, blue: 68.0 / 255.0, alpha: 1)
 }
 
-// App page colour (index.html --page-bg): light #F4F4F2, dark #121214.
+// App page colour (index.html --page-bg): light #F4F4F2, dark #161618.
 let pageBackground = UIColor { traits in
     traits.userInterfaceStyle == .dark
-        ? UIColor(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 20.0 / 255.0, alpha: 1)
+        ? UIColor(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 24.0 / 255.0, alpha: 1)
         : UIColor(red: 244.0 / 255.0, green: 244.0 / 255.0, blue: 242.0 / 255.0, alpha: 1)
 }
 

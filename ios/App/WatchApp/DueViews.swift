@@ -15,7 +15,7 @@ struct StartDateButton: View {
             HStack { Text("START"); Spacer(); Text(DueDate.format(start)) }
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .foregroundStyle(.white)
-                .padding(.vertical, 8)
+                .frame(minHeight: 34)
                 .background(Capsule().fill(Color.accentOrange.opacity(0.32)).padding(.horizontal, -8))
                 .contentShape(Rectangle())
         }
@@ -87,7 +87,7 @@ struct MelView: View {
             VStack(spacing: 0) {
                 BasisHeader()
                 StartDateButton(custom: $custom, start: start).startSpacing()
-                Button { editingA = true } label: { dueRow("A", (aDays.map(plusDays) ?? "set") + " ›", aDays.map { dueText($0, start) } ?? "-", daysColor: .accentOrange) }
+                Button { editingA = true } label: { dueRow("A", (aDays.map(plusDays) ?? "set") + " ›", aDays.map { dueText($0, start) } ?? "-", daysColor: .accentOrange).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                 ForEach(DueDate.melDays.sorted { $0.key < $1.key }, id: \.key) { cat in
                     dueRow(cat.key, plusDays(cat.value), dueText(cat.value, start))
@@ -133,7 +133,7 @@ struct BasisHeader: View {
                 seg("UTC", settings.basisIsUTC) { settings.setBasis(utc: true) }
                 seg(settings.localLabel, !settings.basisIsUTC) { settings.setBasis(utc: false) }
             }
-            .background(Color.keyGray.opacity(0.6), in: Capsule())
+            .background(Capsule().fill(Color.keyGray.opacity(0.6)))
         }
         .font(.system(size: 11, weight: .semibold))
     }
@@ -141,12 +141,13 @@ struct BasisHeader: View {
     private func seg(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text).lineLimit(1).fixedSize()
-                .foregroundStyle(on ? Color.black : Color.secondary)
-                .padding(.horizontal, 7).padding(.vertical, 3).frame(minWidth: 32)
+                .foregroundStyle(on ? Color.watchSurface : Color.secondary)
+                .padding(.horizontal, 7).frame(minWidth: 44, minHeight: 22)
                 .background(on ? Color.white : .clear, in: Capsule())
-                .contentShape(Capsule())
+                .contentShape(Rectangle().inset(by: -7))  // larger tap area; the drawn pill stays 22pt tall
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -155,7 +156,7 @@ extension View {
     /// (watchOS keeps the system clock on screen; apps cannot hide it.)
     func screenTitle(_ title: String) -> some View {
         NavigationStack {
-            toolbar {
+            background(Color.watchSurface.ignoresSafeArea()).toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.accentOrange)
                         .lineLimit(1).minimumScaleFactor(0.7)
@@ -176,9 +177,9 @@ struct SheetButton: View {
         Button(action: action) {
             Text(title).font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(prominent ? Color.white : Color.accentOrange)
-                .padding(.horizontal, 12).frame(maxWidth: prominent ? .infinity : nil, minHeight: 34)
+                .padding(.horizontal, 12).frame(maxWidth: prominent ? .infinity : nil, minHeight: 38)
                 .background(prominent ? Color.accentOrange : Color.accentOrange.opacity(0.22), in: Capsule())
-                .contentShape(Capsule())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -192,8 +193,8 @@ let centerFocusMask = LinearGradient(stops: [
 ], startPoint: .top, endPoint: .bottom)
 
 extension View {
-    /// Same visible gap above START (to the header) and below it (to the A row, whose own padding is 5).
-    func startSpacing() -> some View { padding(.top, 7).padding(.bottom, 2) }
+    /// Gap from the time-basis pill above START, and from START to the A row.
+    func startSpacing() -> some View { padding(.top, 9).padding(.bottom, 2) }
 }
 
 func plusDays(_ n: Int) -> String { "+\(n)d" }
@@ -208,5 +209,5 @@ func dueRow(_ letter: String, _ days: String, _ date: String, daysColor: Color =
         Spacer()
         Text(date).font(.system(size: 13, weight: .medium).monospacedDigit()).foregroundStyle(date == "-" ? .secondary : .primary)
     }
-    .padding(.vertical, 5)
+    .frame(minHeight: 32)  // every A–D row the same height
 }

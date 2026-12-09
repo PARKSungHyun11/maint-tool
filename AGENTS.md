@@ -58,8 +58,8 @@ This builds the production bundle and runs the Node test suite. Native changes a
 
 ## Live Handoff & Current State
 
-- **기준일 / 마지막 작업 에이전트**: `2026-12-09 13:09 KST` / **Antigravity**
-- **작업 루트**: `/Users/parksunghyun/dev/AircraftTime` (브랜치 `ios27`, base commit `2fd37e2` 위 uncommitted + untracked 최신 작업 포함)
+- **기준일 / 마지막 작업 에이전트**: `2026-12-10 00:56 KST` / **Codex**
+- **작업 루트**: `/Users/parksunghyun/dev/AircraftTime` (브랜치 `ios27`, HEAD `65955e4`, 로컬이 origin보다 3개 커밋 앞섬. 인계 확인 전 워크트리 변경 없음.)
 - **연동 상태**: `AGENTS.md` 단일 마스터 파일 + `CLAUDE.md -> AGENTS.md`, `GEMINI.md -> AGENTS.md` 심볼릭 링크 구성 완료 (`/Users/parksunghyun/Desktop/AI/WORK/Maint Timer App` 경로에도 동일 링크 배치 완료).
 
 ### 최근 완료된 작업 (2026-11-17 Antigravity)
@@ -804,3 +804,5 @@ This builds the production bundle and runs the Node test suite. Native changes a
 - 2026-12-10 00:25 KST (Claude Code, 사용자 요청): 워치 제목을 시스템 시계와 같은 밑선으로(`.offset(y: -9.5)`) — 시뮬레이터 화면 픽셀 측정으로 글자 아래 끝 46mm 62/62, 42mm 55/55 일치.
 - 2026-12-10 00:40 KST (Claude Code, 사용자 요청): 워치 시스템 시계 뒤에 시계 크기만큼 검은 가림막(`ClockBlock`, 페이지 위에 고정 — 옆 페이지 제목이 넘어올 때 시간과 겹치지 않음; 46mm·42mm에서 빨간색으로 위치 확인 후 검정), MEL·NEF 알약·START 6pt 더 올림(-16), TIME 키 높이 상한 0.95배·표시 -22pt. 워치 스토어 스크린샷 4장 재촬영(`release/store-1.0.1/watch-screenshots/`, 46mm 416×496, 알파 없음: TIME 1:30+0:45=2:15, MEL A+5d, NEF·MOI 240d, Fuel 0.800↔6.68). 1.0.1 (빌드 4) 커밋 및 App Store Connect 업로드 진행.
 - 2026-12-10 00:45 KST (Claude Code): 1.0.1 (빌드 4) 커밋 `b7ff5ea`(ios27, push 안 함) 후 `release:ios --upload` **Upload succeeded**(로그 `release/store-1.0.1/ios-upload-build4.log`, Apple Watch 앱 포함). `release/store-1.0.1/METADATA.md` What's New에 Apple Watch·Density Unit 추가(한/영). App Store Connect 브라우저 세션 로그아웃 상태라 버전 페이지 작업(빌드 4 선택, What's New 교체, Apple Watch 스크린샷 4장 업로드)은 사용자 로그인 대기. 심사 제출은 사용자 확인 후.
+
+- 2026-12-10 00:56 KST (Codex 인계 확인): `ios27` HEAD `65955e4` 및 직전 앱 커밋 `b7ff5ea` 확인. 최신 iOS `1.0.1 (4)` 업로드 성공 로그와 워치 스크린샷 4장 확인. 현재 소스 `pnpm run verify` 통과(JS 112/112, WatchCore 6/6), 로그 `/tmp/aircrafttimer-handoff-verify-20261210.log`. App Store Connect 다음 단계는 로그인 및 빌드 처리 확인 후 빌드 4 선택, 한·영 What's New 교체, 워치 스크린샷 등록. 심사 제출은 사용자 확인 후. 실기기 iPhone↔Watch 동기화 및 최신 콘솔 상태 미확인.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared layout of the TIME and REGULAR pages: chain over the number (right-aligned), then a 4-column keypad
+/// Layout of the TIME page: chain over the number (right-aligned), then a 4-column keypad
 /// of `rows` rows in calculator-app proportions; leftover height stays above the keypad.
 struct CalcScreen<Keys: View>: View {
     let title: String
@@ -57,7 +57,7 @@ struct CalcKey: View {
             .frame(width: width, height: height)
             .background(style == .filled ? Color.accentOrange : Color.keyGray, in: RoundedRectangle(cornerRadius: r, style: .continuous))
             .overlay { if style == .outlined { RoundedRectangle(cornerRadius: r, style: .continuous).strokeBorder(Color.accentOrange, lineWidth: 1.5) } }
-            .contentShape(Rectangle())
+            .contentShape(Rectangle().inset(by: -1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label == "⌫" ? "Delete" : label == "AC" ? "All clear" : label)

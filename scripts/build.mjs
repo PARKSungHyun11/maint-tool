@@ -19,6 +19,7 @@ const webAssets = [
   "icon-aircraft-time-uppercase-192.png",
   "icon-aircraft-time-uppercase-512.png",
   "brand-wordmark.png",
+  "watch-preview.png",
   "league-spartan.woff2",
   "config.js",
   "_headers",
@@ -47,6 +48,7 @@ await build({
   entryPoints: ["app.jsx"],
   outfile: "app.js",
   bundle: true,
+  loader: { ".html": "text" },
   minify: true,
   format: "iife",
   target: ["safari15", "chrome89"],
@@ -75,6 +77,7 @@ const version = createHash("sha256").update(await readFile("app.js")).update(con
   .update(await readFile("icon-aircraft-time-uppercase-192.png"))
   .update(await readFile("icon-aircraft-time-uppercase-512.png"))
   .update(await readFile("brand-wordmark.png"))
+  .update(await readFile("watch-preview.png"))
   .update(await readFile("league-spartan.woff2"))
   .digest("hex").slice(0, 16);
 for (const path of ["dist/index.html", "dist/sw.js"]) {

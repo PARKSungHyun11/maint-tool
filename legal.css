@@ -2,7 +2,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   background: #f4f4f2;
-  color: #2b2b2e;
+  color: #303033;
   font: 14px/1.5 "League Spartan", system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
@@ -31,7 +31,7 @@ a { color: #E8642A; text-underline-offset: 3px; }
 main:focus-visible { outline-offset: -3px; }
 :root { color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
-  body, .back-nav { background: #121214; }
+  body, .back-nav { background: #161618; }
   body { color: #ececea; }
   .updated { color: #aeaeb3; }
   a { color: #F0743A; }
