@@ -182,3 +182,10 @@ test("fuel: huge inputs that would format in scientific notation are rejected cl
     assert.ok(out.error, `expected overflow error for ${huge}`);
   }
 });
+
+test("regular: min right after hour does not lock the digit keys", () => {
+  const s = press(["1","2","hour","hour","hour","min","3","0"]);
+  assert.equal(s.hPart, 12);
+  assert.equal(s.buffer, "30");
+  assert.equal(result(["1","2","hour","min","3","0"]), "12hour 30min");
+});

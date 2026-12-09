@@ -18,7 +18,7 @@ export default function TimeCalculator({s,dispatch,Button,keyStyles,displayStyle
         <div className="time-expression">{chain}</div>
       </div>
       <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end'}}>
-        {subtotal&&<div style={{fontSize:17,fontWeight:700,color:'var(--text-muted)',lineHeight:1.4,fontVariantNumeric:'tabular-nums'}}>= {subtotal}</div>}
+        {subtotal&&<div style={{fontSize:15,fontWeight:700,color:'var(--text-muted)',lineHeight:1.4,fontVariantNumeric:'tabular-nums'}}>= {subtotal}</div>}
         <output className={s.result!==null?"is-result":undefined} role="status" aria-live="polite" aria-atomic="true" data-placeholder={placeholder} style={{color:placeholder?'var(--text-subtle)':value<0?'var(--danger)':'var(--text-black)',fontVariantNumeric:'tabular-nums'}}>{value===null?'Invalid input':s.result===null&&s.input?formatTypedHHMM(s.input,s.sign):formatDuration(value)}</output>
       </div>
     </div>

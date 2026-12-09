@@ -15,10 +15,10 @@ main {
   -webkit-overflow-scrolling: touch;
   max-width: 720px;
   margin: auto;
-  padding: max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: 0 max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   overflow-wrap: anywhere;
 }
-.back-nav { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.back-nav { position: sticky; top: 0; z-index: 1; background: #f4f4f2; padding-top: max(12px, env(safe-area-inset-top)); margin: 0 0 6px; font-size: 14px; font-weight: 600; }
 .back-nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 h1 { margin: 0 0 4px; font-size: 20px; font-weight: 700; line-height: 1.25; }
 h2 { margin: 16px 0 3px; font-size: 14px; font-weight: 600; }
@@ -31,7 +31,8 @@ a { color: #E8642A; text-underline-offset: 3px; }
 main:focus-visible { outline-offset: -3px; }
 :root { color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
-  body { background: #121214; color: #ececea; }
+  body, .back-nav { background: #121214; }
+  body { color: #ececea; }
   .updated { color: #aeaeb3; }
   a { color: #F0743A; }
 }

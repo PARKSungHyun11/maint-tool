@@ -25,6 +25,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 // Keep the entire web viewport outside the camera cutout, including during keyboard shifts.
 final class SafeAreaViewController: UIViewController {
+    // The first-run guide dims the page; the band above the web view is native, so it is dimmed here to match.
+    var dimmed = false {
+        didSet {
+            view.backgroundColor = dimmed ? dimmedBackground : pageBackground
+            setNeedsStatusBarAppearanceUpdate()
+        }
+    }
+    override var preferredStatusBarStyle: UIStatusBarStyle { dimmed ? .lightContent : .default }
+
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         let baseTop = view.safeAreaInsets.top - additionalSafeAreaInsets.top
@@ -57,6 +66,13 @@ final class SafeAreaViewController: UIViewController {
     }
 }
 
+// The page colour under the guide's rgba(0,0,0,.72) backdrop.
+let dimmedBackground = UIColor { traits in
+    traits.userInterfaceStyle == .dark
+        ? UIColor(red: 5.0 / 255.0, green: 5.0 / 255.0, blue: 6.0 / 255.0, alpha: 1)
+        : UIColor(red: 68.0 / 255.0, green: 68.0 / 255.0, blue: 68.0 / 255.0, alpha: 1)
+}
+
 // App page colour (index.html --page-bg): light #F4F4F2, dark #121214.
 let pageBackground = UIColor { traits in
     traits.userInterfaceStyle == .dark
@@ -80,8 +96,17 @@ public class AppearancePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "AppearancePlugin"
     public let jsName = "Appearance"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "dim", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func dim(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            (self.bridge?.viewController?.view.window?.rootViewController as? SafeAreaViewController)?.dimmed = on
+            call.resolve()
+        }
+    }
 
     @objc func set(_ call: CAPPluginCall) {
         let style = call.getString("style")
