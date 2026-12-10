@@ -12,6 +12,8 @@ import {
   CalendarCheck, Clock, Drop,
   EnvelopeSimple, FileText, LockSimple, Question,
   X,
+  PencilSimple,
+  Check, GearSix, Info, MagnifyingGlass, Globe, Warning, ArrowLeft, Trash,
 } from "@phosphor-icons/react";
 import {
   localStore,
@@ -30,6 +32,9 @@ import {
   fmtNum,
   fmtResultStr,
   fuelDensityFields,
+  FUEL_TYPES,
+  FUEL_DENSITY_FACTOR,
+  fuelInRange,
   getOffsetMs,
   getPartsInZone,
   resolveLocalZone,
@@ -50,14 +55,14 @@ import {
 const TZ_STORAGE_KEY = "maintTimerSelectedTz";
 const TZ_MODE_STORAGE_KEY = "maintTimerTzMode";
 const CALC_HISTORY_STORAGE_KEY = "maintToolCalcHistory";
-const APP_RED_BG = "var(--accent-soft)";
+const HISTORY_TTL_MS = 12*3600*1000; // entries older than this are deleted, not just hidden
+const freshHistory = list => list.filter(h => Date.now()-h.ts < HISTORY_TTL_MS);
 // Concept H (2026-12-03): warm light page, white rounded cards, one orange accent.
 const PAGE_BG = "var(--page-bg)";
 const ACCENT = "var(--accent-ink)";
 // Same lightening as TEXT_BLACK → TEXT_MUTED (29% toward the page), for units in the expression line.
 const ACCENT_MUTED = "var(--accent-muted)";
 const SEMANTIC_RED = "var(--danger)";
-const SOFT_LINE = "var(--border-gray)";
 const APP_BLUE_BG = "var(--neutral-fill)";
 // Every near-black/near-gray text shade in the app collapses to these three warm neutral tokens,
 // so the entire interface shares one consistent ink hierarchy.
@@ -138,7 +143,7 @@ function TimeText({ value, active, color }) {
   const digits = (pair, key) => fixedCells(pair, CLOCK_DIGIT, key);
   const colon = { display:"inline-flex", justifyContent:"center", width:5 };
   return (
-    <span style={{ display:"inline-flex", alignItems:"center", width:52, marginLeft:4, color:c, fontSize:12, fontWeight:600, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
+    <span style={{ display:"inline-flex", alignItems:"center", width:52, marginLeft:4, color:c, fontSize:14, fontWeight:600, lineHeight:"18px", fontVariantNumeric:"tabular-nums" }}>
       {digits(hh,"h")}<span style={colon}>:</span>{digits(mm,"m")}<span style={colon}>:</span>{digits(ss,"s")}
     </span>
   );
@@ -190,13 +195,22 @@ function SectionConnector({ Icon = ArrowDown }) {
 
 // Each digit and the month get fixed-width cells so dates line up row to row.
 const DATE_DIGIT = { display:"inline-block", width:"0.59em", textAlign:"center" };
-const DATE_LETTER = { ...DATE_DIGIT, width:".66em" }; // one cell per month letter so every row lines up; M (.76em) overhangs a little
+// League Spartan letter widths (em, weight 500) for the month abbreviations.
+const MONTH_GLYPH = { A:.63,B:.54,C:.64,D:.58,E:.53,F:.46,G:.72,J:.4,L:.47,M:.76,N:.69,O:.73,P:.53,R:.57,S:.54,T:.5,U:.63,V:.64,Y:.57 };
+const MONTH_CELL = 1.9; // em; the widest month (NOV) after the tightest tracking
+// Months keep their natural kerning and nudge their tracking (±.08em) toward one width, so letters stay evenly
+// spaced and the hyphens hug the month; what is left over is split equally outside the hyphens, keeping the
+// day and year columns aligned on every row.
+function monthTrack(mon) {
+  const natural = [...mon].reduce((w, c) => w + (MONTH_GLYPH[c] || .6), 0);
+  return `${Math.max(-.08, Math.min(.08, (1.8 - natural) / 2)).toFixed(3)}em`;
+}
 function Deadline({text, muted=false}) {
   const m = /^(\d\d)-([A-Z]{3})-(\d{4})$/.exec(text);
   const digits = s => fixedCells(s, DATE_DIGIT);
   return (
     <span className="deadline" style={muted ? { color:TEXT_SUBTLE } : undefined} aria-label={m ? text : undefined}>
-      {m ? <span aria-hidden="true" className="date-cells"><span>{digits(m[1])}</span><span>-</span><span>{fixedCells(m[2], DATE_LETTER)}</span><span>-</span><span>{digits(m[3])}</span></span> : text}
+      {m ? <span aria-hidden="true" className="date-cells"><span>{digits(m[1])}</span><span style={{ width:`${MONTH_CELL + .76}em`, fontKerning:"normal" }}>-<span style={{ letterSpacing:monthTrack(m[2]), marginRight:`calc(-1 * ${monthTrack(m[2])})` }}>{m[2]}</span>-</span><span>{digits(m[3])}</span></span> : text}
     </span>
   );
 }
@@ -205,9 +219,9 @@ function clockBadgeStyle(active, { activeBg, activeBorder, activeColor }) {
   return {
     width:55, minWidth:55, height:22, flexShrink:0, boxSizing:"border-box",
     display:"flex", alignItems:"center", justifyContent:"center",
-    background:active ? activeBg : APP_BLUE_BG,
-    border:`1.5px solid ${active ? activeBorder : SOFT_LINE}`,
-    borderRadius:999, padding:"0 7px", fontSize:11, fontWeight:700,
+    background:active ? activeBg : "transparent",
+    border:`1px solid ${active ? activeBorder : "var(--border-gray)"}`,
+    borderRadius:999, padding:"0 7px", fontSize:13, fontWeight:500,
     color:active ? activeColor : TEXT_SUBTLE, cursor:"pointer", lineHeight:1, whiteSpace:"nowrap",
   };
 }
@@ -215,14 +229,7 @@ function clockBadgeStyle(active, { activeBg, activeBorder, activeColor }) {
 function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection, onTitleClick, onMenuClick, menuOpen }) {
   const [,tick]=useState(0);
   const [showTzPicker, setShowTzPicker] = useState(false);
-  const tzPickerRef = useRef(null);
   const tzTriggerRef = useRef(null);
-  useEffect(()=>{
-    if (!showTzPicker) return;
-    const closeOnOutside = e => { if (tzPickerRef.current && !tzPickerRef.current.contains(e.target)) setShowTzPicker(false); };
-    document.addEventListener("pointerdown", closeOnOutside);
-    return () => document.removeEventListener("pointerdown", closeOnOutside);
-  }, [showTzPicker]);
   useEffect(()=>{ const iv=setInterval(()=>tick(n=>n+1),1000); return ()=>clearInterval(iv); },[]);
   const now=new Date();
   const fmtU=(d)=>`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
@@ -247,15 +254,13 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
         </button>
       </div>
 
-      <div ref={tzPickerRef} onKeyDown={event=>{
-        if (showTzPicker && event.key === "Escape") { setShowTzPicker(false); tzTriggerRef.current?.focus(); }
-      }} data-tour="header-clocks" style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, position:"relative", flexShrink:0 }}>
+      <div data-tour="header-clocks" style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, position:"relative", flexShrink:0 }}>
         {/* UTC row */}
         <div style={{ display:"flex", alignItems:"center" }}>
           <div style={{ width:55, display:"flex", justifyContent:"flex-end" }}>
             <button className="clock-control" aria-label="Show UTC clock" aria-pressed={tzActive.UTC} aria-disabled={tzActive.UTC && !tzActive.KST} onClick={()=>toggleClock("UTC")}
-              style={clockBadgeStyle(tzActive.UTC, { activeBg:APP_RED_BG, activeBorder:"var(--accent-border)", activeColor:ACCENT })}>
-              <span style={{marginRight:2,fontSize:11,lineHeight:1}}>🇬🇧</span><span style={{lineHeight:1}}>UTC</span>
+              style={clockBadgeStyle(tzActive.UTC, { activeBg:"var(--accent-action)", activeBorder:"var(--accent-action)", activeColor:ON_FILL })}>
+              <span style={{marginRight:2,fontSize:13,lineHeight:1}}>🇬🇧</span><span style={{lineHeight:1}}>UTC</span>
             </button>
           </div>
           <TimeText value={tzActive.UTC?fmtU(now):"--:--:--"} active={tzActive.UTC} color={TEXT_BLACK} />
@@ -264,52 +269,58 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
         {/* Local TZ row */}
         <div style={{ display:"flex", alignItems:"center" }}>
           <div style={{ display:"flex", alignItems:"center", gap:4 }}>
-            <button className="clock-control clock-picker" ref={tzTriggerRef} aria-label="Choose local time zone" aria-expanded={showTzPicker} title={tzSelection === "auto" ? `Automatic · ${tz.zone}` : tz.zone} onClick={()=>setShowTzPicker(v=>!v)}
-              style={{ width:22, height:22, flexShrink:0, boxSizing:"border-box", background:SURFACE, border:`1px solid ${SOFT_LINE}`, borderRadius:999, padding:0, cursor:"pointer", color:TEXT_MUTED, display:"flex", alignItems:"center", justifyContent:"center" }}>
-              <CaretDown size={11} weight="bold" />
+            <button className="clock-control clock-picker" ref={tzTriggerRef} aria-label="Choose local time zone" aria-expanded={showTzPicker} title={tzSelection === "auto" ? `Automatic · ${tz.zone}` : tz.zone} aria-haspopup="dialog" onClick={()=>setShowTzPicker(true)}
+              style={{ width:22, height:22, flexShrink:0, boxSizing:"border-box", background:"transparent", border:"none", padding:0, cursor:"pointer", color:TEXT_BLACK, display:"flex", alignItems:"center", justifyContent:"center" }}>
+              <CaretDown size={14} weight="bold" />
             </button>
             <button className="clock-control" aria-label={`Show local clock (${tz.label})`} aria-pressed={tzActive.KST} aria-disabled={tzActive.KST && !tzActive.UTC} onClick={()=>toggleClock("KST")}
-              style={clockBadgeStyle(tzActive.KST, { activeBg:APP_BLUE_BG, activeBorder:"var(--ink-border)", activeColor:TEXT_BLACK })}>
-              <span style={{ marginRight:2, fontSize:11, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span><span style={{ lineHeight:1 }}>{tz.label}</span>
+              style={clockBadgeStyle(tzActive.KST, { activeBg:"var(--ink-fill)", activeBorder:"var(--ink-fill)", activeColor:ON_FILL })}>
+              <span style={{ marginRight:2, fontSize:13, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span><span style={{ lineHeight:1 }}>{tz.label}</span>
             </button>
           </div>
           <TimeText value={tzActive.KST?fmtTimeZone(now, tz.zone):"--:--:--"} active={tzActive.KST} color={TEXT_BLACK} />
         </div>
 
-        {showTzPicker && <div className="header-tz-dropdown">
-          <TzPicker tzSelection={tzSelection} onChoose={zone=>{ setTzSelection(zone); setShowTzPicker(false); tzTriggerRef.current?.focus({preventScroll:true}); }} />
-        </div>}
+        {showTzPicker && <TzSheet tzSelection={tzSelection} onClose={()=>setShowTzPicker(false)}
+          onChoose={zone=>{ setTzSelection(zone); setShowTzPicker(false); }} />}
       </div>
     </div>
   );
 }
 
-function TzPicker({ tzSelection, onChoose }) {
+function TzSheet({ tzSelection, onChoose, onClose }) {
   const [tzSearch, setTzSearch] = useState("");
   const now = new Date();
   const q = tzSearch.trim().toLowerCase();
   const visibleTzList = q ? TZ_LIST.filter(t => matchesTzSearch(t, q)) : TZ_LIST;
-  const row = (on) => ({ display:"flex", alignItems:"center", gap:10, width:"100%", minHeight:44, padding:"10px 12px", background:on?APP_RED_BG:"transparent", border:"none", borderBottom:`1px solid ${SOFT_LINE}`, cursor:"pointer", textAlign:"left", fontFamily:"inherit" });
-  return <div className="drawer-tz-picker">
-    <div style={{ position:"sticky", top:0, background:SURFACE, zIndex:1, padding:8, borderBottom:`1px solid ${SOFT_LINE}` }}>
-      <input className="tz-search-input" aria-label="Search city, country or airport" value={tzSearch}
-        onChange={e=>setTzSearch(e.target.value)} placeholder="Search city, country or airport"
-        style={{ width:"100%", border:`1px solid ${SOFT_LINE}`, borderRadius:10, padding:"10px 12px", fontSize:16, color:TEXT_BLACK, outline:"none", fontFamily:"inherit" }} />
-    </div>
-    <button type="button" aria-pressed={tzSelection==="auto"} onClick={()=>onChoose("auto")} style={row(tzSelection==="auto")}>
-      <span aria-hidden="true" style={{fontSize:18}}>🌐</span>
-      <span style={{fontSize:14, fontWeight:600, color:TEXT_BLACK}}>Automatic · Device time zone</span>
-    </button>
-    {visibleTzList.length === 0 && <div style={{ padding:"16px 12px", fontSize:14, color:TEXT_MUTED, textAlign:"center" }} role="status">No matching time zones</div>}
-    {visibleTzList.map(t=>(
-      <button type="button" key={t.zone} aria-pressed={tzSelection===t.zone} onClick={()=>onChoose(t.zone)} style={row(tzSelection===t.zone)}>
-        <span style={{fontSize:18}}>{t.flag}</span>
-        <span style={{fontSize:14, fontWeight:600, color:TEXT_BLACK, minWidth:42}}>{liveTz(t, now).label}</span>
-        <span style={{fontSize:14, color:TEXT_MUTED, flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{t.name}</span>
-        <span style={{fontSize:12, lineHeight:1, color:TEXT_MUTED, fontVariantNumeric:"tabular-nums"}}>{fmtUtcOffset(now, t.zone)}</span>
-      </button>
-    ))}
-  </div>;
+  const check = on => on && <Check size={16} weight="bold" aria-hidden="true" />;
+  const keyboardHeight = useKeyboardHeight(); // keep the last rows reachable above the keyboard
+  return (
+    <BottomSheet title="TIME ZONE" className="tz-sheet" onClose={onClose}>
+      <label className="tz-search">
+        <MagnifyingGlass size={18} weight="bold" aria-hidden="true" />
+        <input type="search" aria-label="Search city, country or airport" value={tzSearch}
+          onChange={e=>setTzSearch(e.target.value)} placeholder="City, country or airport" />
+      </label>
+      <div className="tz-list" role="radiogroup" aria-label="Local time zone" style={keyboardHeight ? { paddingBottom:keyboardHeight } : undefined}>
+        {!q && <button type="button" role="radio" aria-checked={tzSelection==="auto"} onClick={()=>onChoose("auto")}>
+          <span className="tz-flag"><Globe size={20} aria-hidden="true" /></span>
+          <span className="tz-code">AUTO{check(tzSelection==="auto")}</span>
+          <span className="tz-name" />
+          <span className="tz-offset">Device time zone</span>
+        </button>}
+        {visibleTzList.length === 0 && <p className="tz-empty" role="status">No matching time zones</p>}
+        {visibleTzList.map(t=>(
+          <button type="button" key={t.zone} role="radio" aria-checked={tzSelection===t.zone} onClick={()=>onChoose(t.zone)}>
+            <span className="tz-flag" aria-hidden="true">{t.flag}</span>
+            <span className="tz-code">{liveTz(t, now).label}{check(tzSelection===t.zone)}</span>
+            <span className="tz-name">{t.name}</span>
+            <span className="tz-offset">{fmtUtcOffset(now, t.zone)}</span>
+          </button>
+        ))}
+      </div>
+    </BottomSheet>
+  );
 }
 
 // Category A has no fixed interval: the mechanic sets it per defect.
@@ -528,7 +539,7 @@ function BottomSheet({ title, headerAction, className, onClose, onKeyDown, child
     axis: "down",
     onDismiss: onClose,
     stopPropagation: true,
-    canStart: event => !event.target?.closest?.(".calendar-wheel") && !(ref.current && ref.current.scrollTop > 0),
+    canStart: event => !event.target?.closest?.(".calendar-wheel") && !(event.target?.closest?.(".tz-list")?.scrollTop > 0) && !(ref.current && ref.current.scrollTop > 0),
   });
   const native = typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function";
   React.useLayoutEffect(() => {
@@ -649,7 +660,7 @@ function MelDaysSheet({ initial, onSet, onClose, title="CATEGORY A DAYS", resetT
     const first=!edited.current; edited.current=true;
     setDays(d=>k==="clear"?"":k==="back"?d.slice(0,-1):first?k:d.length>=4?d:(d==="0"?k:d+k));
   };
-  const key={ height:48, border:"none", borderRadius:16, background:PAGE_BG, color:TEXT_BLACK, fontSize:22, fontWeight:400, cursor:"pointer", fontFamily:"inherit", touchAction:"manipulation" };
+  const key={ height:48, border:"none", borderRadius:16, background:PAGE_BG, color:TEXT_BLACK, fontSize:"var(--sheet-value)", fontWeight:400, cursor:"pointer", fontFamily:"inherit", touchAction:"manipulation" };
   return (
     <BottomSheet title={title} onClose={onClose} onKeyDown={event=>{
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -661,12 +672,12 @@ function MelDaysSheet({ initial, onSet, onClose, title="CATEGORY A DAYS", resetT
         onSet(days);
       }
     }}>
-        <output aria-live="polite" style={{ display:"block", textAlign:"center", margin:"6px 0 16px", fontSize:56, fontWeight:400, lineHeight:1.1, fontVariantNumeric:"tabular-nums", color:days?TEXT_BLACK:TEXT_SUBTLE }}>
-          {days||"0"}<span style={{ fontSize:20, color:TEXT_MUTED, marginLeft:6 }}>{Number(days)===1 ? "day" : "days"}</span>
+        <output aria-live="polite" style={{ display:"block", textAlign:"center", margin:"6px 0 16px", fontSize:58, fontWeight:400, lineHeight:1.1, fontVariantNumeric:"tabular-nums", color:days?TEXT_BLACK:TEXT_SUBTLE }}>
+          {days||"0"}<span style={{ fontSize:"var(--sheet-label)", color:TEXT_MUTED, marginLeft:6 }}>{Number(days)===1 ? "day" : "days"}</span>
         </output>
         <div role="group" aria-label="Days keypad" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:8, marginBottom:12 }}>
           {["1","2","3","4","5","6","7","8","9"].map(k=><button key={k} type="button" style={key} onClick={()=>press(k)}>{k}</button>)}
-          <button type="button" style={{...key, fontSize:15, fontWeight:600, color:TEXT_MUTED}} onClick={()=>press("clear")}>CLEAR</button>
+          <button type="button" style={{...key, fontSize:"var(--sheet-text)", fontWeight:600, color:SEMANTIC_RED}} onClick={()=>press("clear")}>CLEAR</button>
           <button type="button" style={key} onClick={()=>press("0")}>0</button>
           <button type="button" aria-label="Backspace" style={key} onClick={()=>press("back")}>⌫</button>
         </div>
@@ -694,7 +705,7 @@ function DueDateSection({ basis, setBasis, tzOffset, startDate, dataTour, childr
 function DaysPickerTrigger({ label, ariaLabel, onClick }) {
   return (
     <button type="button" className="category-row-action" aria-haspopup="dialog" aria-label={ariaLabel} onClick={onClick}
-      style={{ justifySelf:"start", minHeight:44, border:"none", background:"transparent", padding:0, display:"inline-flex", alignItems:"center", gap:2, fontSize:12, fontWeight:600, color:ACCENT, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap", textAlign:"left" }}>
+      style={{ justifySelf:"start", minHeight:44, border:"none", background:"transparent", padding:0, display:"inline-flex", alignItems:"center", gap:2, fontSize:14, fontWeight:600, color:ACCENT, cursor:"pointer", fontFamily:"inherit", whiteSpace:"nowrap", textAlign:"left" }}>
       <span>{label}</span>
       <CaretRight size={12} weight="bold" aria-hidden="true" />
     </button>
@@ -734,7 +745,7 @@ function MelTab({basis, setBasis, tzOffset}) {
           return (
             <div key={c} className="due-card mel-category" style={{ boxShadow:on?`inset 0 0 0 2px ${ACCENT}`:"none", cursor:"pointer" }}>
               <button type="button" className={isA ? "category-letter" : "category-row-action"} aria-pressed={on} aria-label={`Highlight category ${c}`} onClick={()=>setPicked(on?null:c)}
-                style={{ width:40, height:40, border:"none", borderRadius:12, background:on?ACCENT:"transparent", color:on?ON_FILL:ACCENT, fontSize:23, fontWeight:700, cursor:"pointer", fontFamily:"inherit", padding:0 }}>{c}</button>
+                style={{ width:40, height:40, border:"none", borderRadius:12, background:on?ACCENT:"transparent", color:on?ON_FILL:ACCENT, fontSize:25, fontWeight:700, cursor:"pointer", fontFamily:"inherit", padding:0 }}>{c}</button>
               {isA
                 ? <DaysPickerTrigger label={customDays?dayCountLabel(customDays):"Set days"}
                     ariaLabel={customDays?`Change category A interval, ${dayCountLabel(customDays)}`:"Set category A days"}
@@ -753,45 +764,51 @@ function MelTab({basis, setBasis, tzOffset}) {
 function MoiNefTab({basis, setBasis, tzOffset, config, onConfigChange}) {
   const startDate = useStartDateState();
   const [showDaysSheet,setShowDaysSheet]=useState(false);
-  const pair = calcDuePair("A", config.nefMoiDays, startDate.useCustom, startDate.customDate, tzOffset.zone, basis);
+  const days = config.nefMoiDays; // null = not set
+  const due = days == null ? null : deadlineText(calcDuePair("A", days, startDate.useCustom, startDate.customDate, tzOffset.zone, basis), basis, tzOffset.zone);
 
   return (
     <DueDateSection basis={basis} setBasis={setBasis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card"
       footer={showDaysSheet && (
-        <MelDaysSheet title={`${config.nefMoiName} DAYS`} initial={String(config.nefMoiDays)} resetTo={DEFAULT_CALCULATOR_SETTINGS.nefMoiDays}
-          onSet={(days)=>{ onConfigChange({ ...config, nefMoiDays: days === "" ? DEFAULT_CALCULATOR_SETTINGS.nefMoiDays : Number(days) }); setShowDaysSheet(false); }}
+        <MelDaysSheet title="INTERVAL DAYS" initial={days == null ? "" : String(days)}
+          onSet={(next)=>{ onConfigChange({ ...config, nefMoiDays: next === "" ? null : Number(next) }); setShowDaysSheet(false); }}
           onClose={()=>setShowDaysSheet(false)} />
       )}>
       <div className="due-card interval-due">
         <span className="interval-letter" aria-label="Category A">A</span>
-        <DaysPickerTrigger label={dayCountLabel(config.nefMoiDays)}
-          ariaLabel={`Change ${config.nefMoiName} interval, ${dayCountLabel(config.nefMoiDays)}`}
+        <DaysPickerTrigger label={days == null ? "Set days" : dayCountLabel(days)}
+          ariaLabel={days == null ? `Set ${config.nefMoiName} days` : `Change ${config.nefMoiName} interval, ${dayCountLabel(days)}`}
           onClick={()=>setShowDaysSheet(true)} />
-        <Deadline text={deadlineText(pair, basis, tzOffset.zone)} />
+        <Deadline text={due || "-"} muted={!due} />
       </div>
     </DueDateSection>
   );
 }
 
 // Renames the NEF·MOI tool; an empty name goes back to "NEF·MOI".
-function MoiNameSheet({ initial, onSet, onClose }) {
-  const [name,setName]=useState(initial);
-  // Keyboard resize is "none": lift the sheet's content above the keyboard ourselves.
-  const [keyboardHeight,setKeyboardHeight]=useState(0);
+// Keyboard resize is "none": sheets with a text field lift their content above the keyboard themselves.
+function useKeyboardHeight() {
+  const [height,setHeight]=useState(0);
   useEffect(()=>{
     if (!Capacitor.isNativePlatform()) return;
     const subs=[
-      Keyboard.addListener("keyboardWillShow", info=>setKeyboardHeight(info.keyboardHeight||0)),
-      Keyboard.addListener("keyboardWillHide", ()=>setKeyboardHeight(0)),
+      Keyboard.addListener("keyboardWillShow", info=>setHeight(info.keyboardHeight||0)),
+      Keyboard.addListener("keyboardWillHide", ()=>setHeight(0)),
     ];
     return ()=>subs.forEach(p=>p.then(h=>h.remove()).catch(()=>{}));
   },[]);
+  return height;
+}
+
+function MoiNameSheet({ initial, onSet, onClose }) {
+  const [name,setName]=useState(initial);
+  const keyboardHeight=useKeyboardHeight();
   const save=()=>onSet(name.trim() || DEFAULT_CALCULATOR_SETTINGS.nefMoiName);
   return (
     <BottomSheet title="RENAME" className="rename-sheet" onClose={onClose}>
       <input aria-label="Tool name" value={name} maxLength={18} autoFocus enterKeyHint="done"
         onChange={e=>setName(e.target.value)} onKeyDown={e=>{ if (e.key==="Enter") { e.preventDefault(); save(); } }}
-        style={{ width:"100%", boxSizing:"border-box", minHeight:52, border:"1px solid var(--border-gray)", borderRadius:14, padding:"0 14px", fontSize:20, fontWeight:600, fontFamily:"inherit", background:PAGE_BG, color:TEXT_BLACK }} />
+        style={{ width:"100%", boxSizing:"border-box", minHeight:52, border:"1px solid var(--border-gray)", borderRadius:14, padding:"0 14px", fontSize:"var(--sheet-value)", fontWeight:400, fontFamily:"inherit", background:PAGE_BG, color:TEXT_BLACK }} />
       <SheetActions onCancel={onClose}>
         <button type="button" className="primary" onClick={save}>SAVE</button>
       </SheetActions>
@@ -804,7 +821,6 @@ function MoiNameSheet({ initial, onSet, onClose }) {
 // ─── A/C Timer Calculator ──────────────────────────────────────────────────────
 
 const CALC_FONT_WEIGHT = 700;
-const CALC_HISTORY_FONT_WEIGHT = 400;
 const HM_UNIT = { color:ACCENT, fontSize:"0.6em", fontWeight:CALC_FONT_WEIGHT, marginLeft:1 };
 function fmtHM({h,m,neg}, { gap = 8, negColor = SEMANTIC_RED } = {}) {
   return (
@@ -842,17 +858,19 @@ function renderExpressionText(text, unitStyle={}, textStyle={}) {
       : <span key={i} style={{ fontWeight:CALC_FONT_WEIGHT, ...textStyle }}>{part}</span>
   );
 }
+// Built once: a new Intl formatter per history row on every render was the slow part of opening History.
+const HISTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
+const HISTORY_DAY = new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric"});
 function historyDateLabel(ts) {
   const d = new Date(ts);
   const now = new Date();
   const sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
-  const clock = new Intl.DateTimeFormat("en-GB", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).format(d);
-  const day = sameDay ? "Today" : new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric"}).format(d);
-  return `${day} · ${clock}`;
+  const clock = HISTORY_CLOCK.format(d);
+  return sameDay ? clock : `${HISTORY_DAY.format(d).toUpperCase()} ${clock}`;
 }
 function getSavedCalcHistory() {
   try {
-    return validCalcHistory(JSON.parse(readStorage(CALC_HISTORY_STORAGE_KEY, "[]")));
+    return freshHistory(validCalcHistory(JSON.parse(readStorage(CALC_HISTORY_STORAGE_KEY, "[]"))));
   } catch {
     return [];
   }
@@ -861,12 +879,12 @@ function getSavedCalcHistory() {
 const CALC_DISPLAY_STYLE = { background:"transparent", borderRadius:0, border:"none", padding:"16px 18px", boxShadow:"none", flex:"1 1 auto", minHeight:"var(--calc-display-min-height, 150px)", display:"flex", flexDirection:"column", justifyContent:"space-between" };
 
 const CALC_KEY = {
-  number:   {bg:SURFACE, col:TEXT_BLACK, bd:SURFACE, fs:24, fw:400},
-  unit:     {bg:APP_BLUE_BG, col:TEXT_BLACK, bd:APP_BLUE_BG, fs:20, fw:500},
-  clear:    {bg:SURFACE, col:ACCENT, bd:ACCENT, fs:20, fw:500},
-  back:     {bg:SURFACE, col:ACCENT, bd:SURFACE, fs:26, fw:400},
-  operator: {bg:SURFACE, col:"var(--key-operator)", bd:SURFACE, fs:28, fw:400},
-  equals:   {bg:ACCENT, col:ON_FILL, bd:ACCENT, fs:30, fw:400},
+  number:   {bg:SURFACE, col:TEXT_BLACK, bd:SURFACE, fs:26, fw:400},
+  unit:     {bg:APP_BLUE_BG, col:TEXT_BLACK, bd:APP_BLUE_BG, fs:22, fw:500},
+  clear:    {bg:SURFACE, col:ACCENT, bd:ACCENT, fs:22, fw:500},
+  back:     {bg:SURFACE, col:ACCENT, bd:SURFACE, fs:28, fw:400},
+  operator: {bg:SURFACE, col:"var(--key-operator)", bd:SURFACE, fs:35, fw:400},
+  equals:   {bg:ACCENT, col:ON_FILL, bd:ACCENT, fs:37, fw:400},
 };
 
 const CALC_KEY_RADIUS = 20;
@@ -920,7 +938,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     setHistory(prev => {
       const last = prev[0];
       if (last && last.expr === item.expr && last.result === item.result && last.kind === item.kind) return prev;
-      return [{...item, ts:Date.now()}, ...prev].slice(0,50);
+      return [{...item, ts:Date.now()}, ...freshHistory(prev)].slice(0,50);
     });
   };
 
@@ -1018,7 +1036,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     const onKeyDown = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (target && (target.matches?.("input, textarea, select") || target.closest?.("dialog, .header-tz-dropdown"))) return;
+      if (target && (target.matches?.("input, textarea, select") || target.closest?.("dialog"))) return;
       const k = event.key;
       const cur = calcKeyRef.current;
       if (cur.mode === "time") {
@@ -1042,7 +1060,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [active, showHistory, showDeleteConfirm, conversionSheet]);
 
-  const recentHistory = history.filter(h => Date.now()-h.ts < 12*3600*1000);
+  const recentHistory = freshHistory(history);
 
 
   return (
@@ -1050,63 +1068,38 @@ function AcTimeTab({mode,onModeChange,active=true}) {
 
       {/* History overlay */}
       {showHistory && (
-        <div onKeyDown={event=>{if (event.key==="Escape" && !showDeleteConfirm) closeHistory();}} style={{ position:"absolute", top:0, left:0, right:0, bottom:0, background:PAGE_BG, borderRadius:0, zIndex:10, display:"flex", flexDirection:"column", overflow:"hidden", border:"none", boxShadow:"none" }}>
-          <div style={{ background:"transparent", minHeight:44, padding:"2px 0", display:"grid", gridTemplateColumns:"44px 1fr 44px", alignItems:"center", color:TEXT_MUTED }}>
-            <button onClick={()=>{ setShowDeleteConfirm(false); closeHistory(); }} aria-label="Back to calculator" ref={historyBack}
-              style={{ background:"transparent", border:"none", color:TEXT_MUTED, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", height:44, marginLeft:-10 }}>
-              <svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                <path d="M19.5 7L10.5 16L19.5 25" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M11 16H27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
-              </svg>
-            </button>
-            <div style={{ textAlign:"center", fontSize:17, fontWeight:600, color:TEXT_BLACK }}>History</div>
-            <button onClick={()=>{ if (recentHistory.length) setShowDeleteConfirm(true); }} disabled={!recentHistory.length} aria-label="Clear history"
-              style={{ background:"transparent", border:"none", color:TEXT_MUTED, opacity:recentHistory.length?1:0.35, cursor:recentHistory.length?"pointer":"default", display:"flex", alignItems:"center", justifyContent:"center", height:44, marginRight:-10 }}>
-              <svg width="23" height="23" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                <path d="M9 10H23" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
-                <path d="M13 10V7.8C13 7.2 13.5 6.7 14.1 6.7H17.9C18.5 6.7 19 7.2 19 7.8V10" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
-                <path d="M11 13V24.2C11 25.4 11.9 26.3 13.1 26.3H18.9C20.1 26.3 21 25.4 21 24.2V13" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round"/>
-                <path d="M14.2 15.5V23M17.8 15.5V23" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-              </svg>
-            </button>
+        <div onKeyDown={event=>{if (event.key==="Escape" && !showDeleteConfirm) closeHistory();}} style={{ position:"absolute", top:0, left:0, right:0, bottom:0, background:PAGE_BG, zIndex:10, display:"flex", flexDirection:"column", overflow:"hidden", padding:"6px 0 14px" }}>
+          <div className="section-card history-card">
+            <div className="section-bar history-bar">
+              <button type="button" className="history-bar-btn" ref={historyBack} aria-label="Back to calculator"
+                onClick={()=>{ setShowDeleteConfirm(false); closeHistory(); }}>
+                <ArrowLeft size={18} weight="bold" aria-hidden="true" /><span>HISTORY</span>
+              </button>
+              <small>LAST 12 HOURS</small>
+              <button type="button" className="history-bar-btn history-clear" aria-label="Clear history"
+                disabled={!recentHistory.length} onClick={()=>{ if (recentHistory.length) setShowDeleteConfirm(true); }}>
+                <Trash size={18} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+            {recentHistory.length===0
+              ? <p className="history-empty">No calculations yet.</p>
+              : <div className="history-list">
+                  {recentHistory.map((h,i)=>(
+                    <button key={`${h.ts}-${i}`} type="button" className="history-row" onClick={()=>copyHistoryResult(h.result, i)} aria-label={`Copy result ${h.result}`}>
+                      <span className="history-time">{copiedIdx===i ? <b role="status">Copied</b> : historyDateLabel(h.ts)}</span>
+                      <span className="history-calc">
+                        <span className="history-expr">{renderExpressionText(h.expr, {fontWeight:400}, {fontWeight:400})}</span>
+                        <span className="history-result"><span className="history-eq">=</span>{renderExpressionText(h.result, {fontWeight:400}, {fontWeight:400})}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>}
           </div>
-          {recentHistory.length===0
-            ? <div style={{ color:TEXT_SUBTLE, textAlign:"center", marginTop:32, fontSize:14, fontWeight:CALC_HISTORY_FONT_WEIGHT }}>No calculations in the last 12 hours.</div>
-            : <div style={{ overflowY:"auto", flex:1, display:"flex", flexDirection:"column", gap:12, padding:"12px 0 20px" }}>
-                {recentHistory.map((h,i)=>{
-                  const isConvert = h.kind === "convert";
-                  const histStyle = { fontWeight: CALC_HISTORY_FONT_WEIGHT };
-                  return (
-                  <button key={`${h.ts}-${i}`} type="button" onClick={()=>copyHistoryResult(h.result, i)} aria-label={`Copy result ${h.result}`}
-                    style={{ width:"100%", textAlign:"left", background:SURFACE, border:"none", borderRadius:18, padding:"13px 14px", boxShadow:"none", cursor:"pointer", fontFamily:"inherit" }}>
-                    <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:10, alignItems:isConvert?"center":"start" }}>
-                      <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-start", gap:4, color:TEXT_BLACK, minWidth:82 }}>
-                        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                          <Clock size={20} style={{ flex:"0 0 auto" }} aria-hidden="true" />
-                          <span style={{ fontSize:11, fontWeight:CALC_HISTORY_FONT_WEIGHT, whiteSpace:"nowrap" }}>{historyDateLabel(h.ts)}</span>
-                        </div>
-                        {copiedIdx===i && <span role="status" style={{ fontSize:11, fontWeight:600, color:ACCENT, paddingLeft:28 }}>Copied</span>}
-                      </div>
-                      <div style={{ minWidth:0, textAlign:"right" }}>
-                        <div style={{ fontSize:12, color:TEXT_BLACK, lineHeight:isConvert?1.2:1.15, fontWeight:CALC_HISTORY_FONT_WEIGHT, wordBreak:"break-word" }}>
-                          {renderExpressionText(h.expr, histStyle, histStyle)}
-                        </div>
-                        <div style={{ fontSize:isConvert?15:18, color:TEXT_BLACK, lineHeight:isConvert?1.35:1.25, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginTop:isConvert?4:2, wordBreak:"break-word" }}>
-                          <span style={{ color:TEXT_MUTED, fontWeight:CALC_HISTORY_FONT_WEIGHT, marginRight:4 }}>=</span>
-                          {renderExpressionText(h.result, histStyle, histStyle)}
-                        </div>
-                      </div>
-                    </div>
-                  </button>
-                  );
-                })}
-              </div>
-          }
           {showDeleteConfirm && (
             <BottomSheet title="CLEAR HISTORY" onClose={()=>setShowDeleteConfirm(false)}>
               <p className="sheet-description">All saved calculations will be deleted from this device.</p>
               <SheetActions onCancel={()=>setShowDeleteConfirm(false)}>
-                <button type="button" className="destructive" onClick={()=>{setHistory([]);setShowDeleteConfirm(false);historyBack.current?.focus();}}>CLEAR HISTORY</button>
+                <button type="button" className="destructive" onClick={()=>{setHistory([]);setShowDeleteConfirm(false);historyBack.current?.focus();}}>CLEAR ALL</button>
               </SheetActions>
             </BottomSheet>
           )}
@@ -1118,16 +1111,16 @@ function AcTimeTab({mode,onModeChange,active=true}) {
         <BottomSheet title="CONVERSION"
           headerAction={<button type="button" className="sheet-header-action" onClick={()=>setConversionSheet(null)}>DONE</button>}
           onClose={()=>setConversionSheet(null)}>
-            <div style={{ textAlign:"center", fontSize:20, fontWeight:CALC_FONT_WEIGHT, color:TEXT_BLACK, minHeight:32, lineHeight:"32px", marginBottom:8, overflowWrap:"anywhere" }}>
-              {renderExpressionText(conversionSheet.source, {fontSize:"0.62em"})}
+            <div style={{ textAlign:"center", fontSize:"var(--sheet-value)", fontWeight:CALC_FONT_WEIGHT, color:TEXT_BLACK, minHeight:32, lineHeight:"32px", marginBottom:8, overflowWrap:"anywhere" }}>
+              {renderExpressionText(conversionSheet.source, {fontSize:"0.8em"})}
             </div>
             <div style={{ display:"grid", gap:6 }}>
               {conversionSheet.rows.map(row=>(
                 <div key={row.unit} style={{ minHeight:44, display:"grid", gridTemplateColumns:"24px minmax(0,1fr)", alignItems:"center", borderRadius:12, padding:"8px 14px", background:PAGE_BG }}>
-                  <span style={{ color:TEXT_MUTED, fontSize:14 }}>=</span>
-                  <div style={{ minWidth:0, textAlign:"right", color:TEXT_BLACK, fontSize:18, fontWeight:CALC_FONT_WEIGHT, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere", wordBreak:"break-word" }}>
-                    {renderExpressionText(row.value, {fontSize:"0.62em"})}
-                    <span style={{ color:ACCENT, fontSize:"0.62em", fontWeight:CALC_FONT_WEIGHT, marginLeft:2 }}>{row.unit}</span>
+                  <span style={{ color:TEXT_MUTED, fontSize:"var(--sheet-text)" }}>=</span>
+                  <div style={{ minWidth:0, textAlign:"right", color:TEXT_BLACK, fontSize:"var(--sheet-value)", fontWeight:CALC_FONT_WEIGHT, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere", wordBreak:"break-word" }}>
+                    {renderExpressionText(row.value, {fontSize:"0.8em"})}
+                    <span style={{ color:ACCENT, fontSize:"0.8em", fontWeight:CALC_FONT_WEIGHT, marginLeft:4 }}>{row.unit}</span>
                   </div>
                 </div>
               ))}
@@ -1145,7 +1138,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
         <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", minWidth:0 }}>
           <div style={{ flex:1, minWidth:0, textAlign:"right", marginLeft:4 }}>
             {exprStr && (!calc.isResult || calc.tokens.length > 1) && (
-              <div style={{ fontSize:15, color:TEXT_MUTED, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", lineHeight:1.4, fontWeight:CALC_FONT_WEIGHT, maxWidth:"100%" }}>
+              <div style={{ fontSize:17, color:TEXT_MUTED, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", lineHeight:1.4, fontWeight:CALC_FONT_WEIGHT, maxWidth:"100%" }}>
                 {renderExpressionText(exprStr, {color:ACCENT_MUTED})}
               </div>
             )}
@@ -1156,32 +1149,32 @@ function AcTimeTab({mode,onModeChange,active=true}) {
         {/* Bottom row: current input, preview, or result */}
         <div className="regular-readout" aria-live="polite" aria-atomic="true" style={{ textAlign:"right" }}>
           {convertDisplay && (
-            <div style={{ fontSize:26, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT }}>{renderExpressionText(convertDisplay, {fontSize:"0.6em"})}</div>
+            <div style={{ fontSize:28, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT }}>{renderExpressionText(convertDisplay, {fontSize:"0.6em"})}</div>
           )}
           {/* After equals: result */}
           {calc.isResult && calc.result && (
             <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end" }}>
-              <div className="calc-result" style={{ fontSize:"clamp(26px, 9vw, 40px)", fontWeight:CALC_FONT_WEIGHT, letterSpacing:"-0.03em", fontVariantNumeric:"tabular-nums", color:(calc.result.neg || calc.result.v < 0)?SEMANTIC_RED:TEXT_BLACK, lineHeight:1.1, overflowWrap:"anywhere", maxWidth:"100%" }}>
+              <div className="calc-result" style={{ fontSize:"clamp(28px, 9vw, 42px)", fontWeight:CALC_FONT_WEIGHT, letterSpacing:"-0.03em", fontVariantNumeric:"tabular-nums", color:(calc.result.neg || calc.result.v < 0)?SEMANTIC_RED:TEXT_BLACK, lineHeight:1.1, overflowWrap:"anywhere", maxWidth:"100%" }}>
                 {renderCalcValue(calc.result)}
               </div>
             </div>
           )}
           {calc.isResult && !calc.result && (
             <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end" }}>
-              <div role="alert" style={{ fontSize:20, fontWeight:CALC_FONT_WEIGHT, color:SEMANTIC_RED, lineHeight:1.1 }}>
+              <div role="alert" style={{ fontSize:22, fontWeight:CALC_FONT_WEIGHT, color:SEMANTIC_RED, lineHeight:1.1 }}>
                 Invalid calculation
               </div>
             </div>
           )}
           {/* After an operator: small gray preview */}
           {!calc.isResult && runningPreview && (
-            <div style={{ fontSize:15, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"nowrap" }}>
+            <div style={{ fontSize:17, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"nowrap" }}>
               {renderCalcValue(runningPreview, { gap:4, negColor:"inherit" })}
             </div>
           )}
           {/* Current entry: large current value (shown whether or not a running preview is above it) */}
           {!calc.isResult && liveStr && (
-            <div style={{ fontSize:26, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT, lineHeight:1.1 }}>
+            <div style={{ fontSize:28, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT, lineHeight:1.1 }}>
               {renderExpressionText(liveStr, {fontSize:"0.6em"})}
             </div>
           )}
@@ -1224,9 +1217,16 @@ const MASS_UNITS = { gcm3:{ label:"g/cm³", placeholder:"0.800" }, kgm3:{ label:
 const MASS_UNIT_OPTIONS = Object.entries(MASS_UNITS).map(([value, info]) => ({ value, label: info.label }));
 const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
 
-function FuelDensityTab({ massUnit, setMassUnit }) {
+function FuelDensityTab({ massUnit, setMassUnit, fuelType, setFuelType }) {
+  const [pickingFuel, setPickingFuel] = useState(false);
   const [entry, setEntry] = useState({value:"", unit:massUnit});
-  const {massValue, lbsgal, error} = fuelDensityFields(entry.value, entry.unit, massUnit);
+  const {massValue, lbsgal, error, density} = fuelDensityFields(entry.value, entry.unit, massUnit);
+  const range = FUEL_TYPES[fuelType];
+  // Spec limits shown in each card's own unit.
+  const rangeText = unit => unit === "kgm3" ? `${Math.round(range.min*1000)} ~ ${Math.round(range.max*1000)}`
+    : unit === "lbsgal" ? `${(range.min*FUEL_DENSITY_FACTOR).toFixed(2)} ~ ${(range.max*FUEL_DENSITY_FACTOR).toFixed(2)}`
+    : `${range.min.toFixed(3)} ~ ${range.max.toFixed(3)}`;
+  const outside = density !== undefined && !error && !fuelInRange(density, fuelType);
   const densityCard = (metric, value) => {
     const unit = metric ? massUnit : "lbsgal";
     const id = metric ? "fuel-metric" : "fuel-us";
@@ -1239,6 +1239,7 @@ function FuelDensityTab({ massUnit, setMassUnit }) {
           {metric ? <SegmentedPill label="Fuel density unit" className="calc-mode-pill date-mode-pill unit-pill"
             value={massUnit} onChange={setMassUnit} options={MASS_UNIT_OPTIONS} />
             : <span className="fuel-fixed-unit">{label}</span>}
+          <span className={outside ? "fuel-bar-range is-out" : "fuel-bar-range"}>{outside && <Warning size={14} weight="fill" aria-hidden="true" />}{outside ? "LIMIT OVER" : "NORMAL"} : {rangeText(unit)}</span>
         </div>
         <div className="fuel-field-row">
           <input className="fuel-input" id={id} inputMode="decimal" enterKeyHint="done"
@@ -1253,13 +1254,32 @@ function FuelDensityTab({ massUnit, setMassUnit }) {
   };
   return (
     <div data-tour="fuel-card" style={{ marginTop:6 }}>
+      <button type="button" className="fuel-type-button" onClick={()=>setPickingFuel(true)} aria-haspopup="dialog">
+        {range.label.toUpperCase()}<PencilSimple size={14} weight="bold" aria-hidden="true" />
+      </button>
       {densityCard(true, massValue)}
       <SectionConnector Icon={ArrowsDownUp} />
       {densityCard(false, lbsgal)}
       {error && <p id="fuel-error" className="field-error" role="status">{error}</p>}
+      {pickingFuel && (
+        <BottomSheet title="FUEL TYPE" className="fuel-sheet" onClose={()=>setPickingFuel(false)}>
+          <div className="fuel-type-list" role="radiogroup" aria-label="Fuel type">
+            {Object.entries(FUEL_TYPES).map(([id, t]) => (
+              <button key={id} type="button" role="radio" aria-checked={fuelType === id}
+                onClick={() => { setFuelType(id); setPickingFuel(false); }}>
+                <span>{t.label}</span>
+                {fuelType === id && <Check size={16} weight="bold" aria-hidden="true" />}
+                <span className="fuel-type-range">{t.min.toFixed(3)} ~ {t.max.toFixed(3)}</span>
+              </button>
+            ))}
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 }
+
+const FUEL_TYPE_OPTIONS = Object.entries(FUEL_TYPES).map(([value, t]) => ({ value, label: t.label.replace(" / ", "/") }));
 
 const TABS=[
   {id:"actime", label:"Calc"},
@@ -1270,7 +1290,7 @@ const TABS=[
 const TAB_IDS = TABS.map(t=>t.id);
 const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
-const APP_VERSION = "1.0.1";
+const APP_VERSION = "1.0.8";
 
 
 const GUIDE_STEPS = [
@@ -1317,7 +1337,7 @@ const GUIDE_STEPS = [
     radius: 20,
     pad: 6,
     title: "NEF·MOI Due Date",
-    desc: "Count calendar days from the start date. Press and hold the NEF·MOI tab to rename it.",
+    desc: "Count calendar days from the start date. Tap the days to change them; press and hold the NEF·MOI tab to rename it.",
   },
   {
     id: "fuel-card",
@@ -1326,7 +1346,7 @@ const GUIDE_STEPS = [
     radius: 14,
     pad: 8,
     title: "Fuel Density",
-    desc: "Type in either field. The other one converts automatically.",
+    desc: "Type in either field. The other one converts automatically. Tap the fuel name to change the normal range.",
   },
   {
     id: "menu-btn",
@@ -1345,8 +1365,8 @@ const GUIDE_KO = {
   "calc-display": "130은 1:30, 175는 2:15입니다.",
   "calc-units": "TIME은 시간, NORMAL은 일반·단위 계산입니다. 시계를 누르면 기록이 나옵니다.",
   "mel-cats": "A~D 마감일을 한 번에 봅니다. A는 눌러서 일수를 정합니다.",
-  "moi-card": "시작일부터 달력 날짜로 셉니다. 위쪽 NEF·MOI 탭을 길게 누르면 이름을 바꿀 수 있어요.",
-  "fuel-card": "한 칸에 입력하면 다른 칸이 자동 환산됩니다.",
+  "moi-card": "시작일부터 달력 날짜로 셉니다. 일수를 눌러 바꾸고, NEF·MOI 탭을 길게 누르면 이름을 바꿀 수 있어요.",
+  "fuel-card": "한 칸에 입력하면 다른 칸이 자동 환산됩니다. 연료 이름을 눌러 정상 범위를 바꿉니다.",
   "menu-btn": "도구 전환, 기준 시간·테마 설정, 지원.",
 };
 const GUIDE_IS_KO = typeof navigator !== "undefined" && /^ko\b/i.test(navigator.languages?.[0] || navigator.language || "");
@@ -1639,25 +1659,33 @@ function SupportRowContent({ Icon, label }) {
   );
 }
 
-function SupportInfoPanel({ onSendFeedback, push }) {
+function AboutList({ onSendFeedback, push }) {
   return (
-    <div className="drawer-bottom-dock" onClick={event=>openDocument(event,push)}>
-      <div className="drawer-section-label">ABOUT</div>
-      <div className="drawer-support-list">
-        <a href="support.html" className="drawer-support-item"><SupportRowContent Icon={Question} label="Support" /></a>
-        <a href="privacy.html" className="drawer-support-item"><SupportRowContent Icon={LockSimple} label="Privacy policy" /></a>
-        <a href="terms.html" className="drawer-support-item"><SupportRowContent Icon={FileText} label="Terms of use" /></a>
-        <button type="button" onClick={onSendFeedback} className="drawer-support-item"><SupportRowContent Icon={EnvelopeSimple} label="Feedback" /></button>
-      </div>
-      <div className="drawer-footer-meta">
-        <span>Aircraft Timer</span>
-        <span>Version {APP_VERSION}</span>
+    <div className="setting-group-list drawer-about-list" onClick={event=>openDocument(event,push)}>
+      <a href="support.html"><SupportRowContent Icon={Question} label="Support" /></a>
+      <a href="privacy.html"><SupportRowContent Icon={LockSimple} label="Privacy policy" /></a>
+      <a href="terms.html"><SupportRowContent Icon={FileText} label="Terms of use" /></a>
+      <button type="button" onClick={onSendFeedback}><SupportRowContent Icon={EnvelopeSimple} label="Feedback" /></button>
+    </div>
+  );
+}
+
+function SettingGroup({ title, value, onChange, options }) {
+  return (
+    <div className="setting-group" role="radiogroup" aria-label={title}>
+      <div className="setting-group-title">{title}</div>
+      <div className="setting-group-list">
+        {options.map(o => (
+          <button key={o.value} type="button" role="radio" aria-checked={value === o.value} onClick={() => onChange(o.value)}>
+            <span className="setting-check">{value === o.value && <Check size={16} weight="bold" />}</span>{o.label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
-function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, onRenameMoi, basis, setBasis, theme, setTheme, massUnit, setMassUnit }) {
+function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, basis, setBasis, theme, setTheme, massUnit, setMassUnit, fuelType, setFuelType }) {
   const onCloseRef = useRef(onClose);
   const drawerRef = useRef(null);
   const [pages, setPages] = useState([]);
@@ -1672,6 +1700,59 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
     return previous < 0 ? [...stack, page] : stack.slice(0, previous + 1);
   });
   const pop = React.useCallback(()=>setPages(stack=>stack.slice(0,-1)), []);
+  // Settings / About slide in over the menu (iOS-style push page); reset each time the menu opens.
+  // subKind keeps the last page so its content stays while it slides out.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [subKind, setSubKind] = useState("settings");
+  const openSub = kind => { setSubKind(kind); setSettingsOpen(true); };
+  const settingsBackRef = useRef(null);
+  useEffect(() => { if (open) setSettingsOpen(false); }, [open]);
+  // Swipe right on the Settings page goes back to the menu. Like an iOS back swipe, the page follows the finger and the menu
+  // slides back from the left with it; the DOM is moved directly (no re-render per touch) so the drag stays smooth.
+  const subpageRef = useRef(null);
+  const subDrag = useRef(null);
+  const setSubOffset = (x, animate) => {
+    const page = subpageRef.current, menu = drawerRef.current?.querySelectorAll(".drawer-header, .drawer-scroll") || [];
+    const width = page.offsetWidth || 1, behind = x == null ? "" : `translateX(${-25 * (1 - x / width)}%)`;
+    for (const el of [page, ...menu]) el.style.transition = animate ? "" : "none";
+    page.style.transform = x == null ? "" : `translateX(${x}px)`;
+    for (const el of menu) el.style.transform = behind;
+  };
+  const subpageTouch = {
+    onTouchStart: e => {
+      e.stopPropagation();
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      subDrag.current = { x: t.clientX, y: t.clientY, locked: false, vx: 0, lastX: t.clientX, lastT: e.timeStamp };
+    },
+    onTouchMove: e => {
+      e.stopPropagation();
+      const d = subDrag.current;
+      if (!d || e.touches.length !== 1) return;
+      const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
+      if (!d.locked) {
+        if ((Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) || dx < -6) { subDrag.current = null; return; }
+        if (dx < 6) return;
+        d.locked = true; d.x = t.clientX;  // start from here so the page does not jump by the slop
+      }
+      const dt = Math.max(1, e.timeStamp - d.lastT);
+      d.vx = 0.8 * ((t.clientX - d.lastX) / dt) + 0.2 * d.vx;
+      d.lastX = t.clientX; d.lastT = e.timeStamp;
+      setSubOffset(Math.max(0, t.clientX - d.x), false);
+    },
+    onTouchEnd: e => {
+      e.stopPropagation();
+      const d = subDrag.current;
+      subDrag.current = null;
+      if (!d?.locked) return;
+      const x = Math.max(0, d.lastX - d.x), width = subpageRef.current.offsetWidth;
+      const back = d.vx > 0.35 || (x > width * 0.4 && d.vx > -0.2);
+      setSubOffset(null, true);  // let the CSS transition carry it from here to open or closed
+      if (back) setSettingsOpen(false);
+    },
+  };
+  subpageTouch.onTouchCancel = subpageTouch.onTouchEnd;
+  useEffect(() => { if (settingsOpen) settingsBackRef.current?.focus({ preventScroll:true }); }, [settingsOpen]);
 
   const closeButtonRef = useRef(null);
   onCloseRef.current = onClose;
@@ -1721,7 +1802,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
   const navItems = [
     { id: "actime", label: "Calc", meta: "Time · Normal", Icon: Calculator },
     { id: "mel", label: "MEL", meta: "Category A–D", Icon: BookOpenText },
-    { id: "moi", label: moiLabel, meta: dayCountLabel(moiDays), Icon: CalendarCheck },
+    { id: "moi", label: moiLabel, meta: moiDays == null ? "Set days" : dayCountLabel(moiDays), Icon: CalendarCheck },
     { id: "fuel", label: "Fuel", meta: "Density", Icon: Drop },
   ];
 
@@ -1733,7 +1814,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
       <div className="menu-scrim" aria-hidden="true" onClick={onClose}
         style={!closing && dragX < 0 ? { opacity: scrimOpacity, transition: dragging ? "none" : "opacity 200ms ease" } : undefined} />
       <aside
-        className="flight-log-drawer"
+        className={`flight-log-drawer${settingsOpen ? " sub-open" : ""}`}
         id="navigation-menu"
         ref={drawerRef}
         role="dialog"
@@ -1749,7 +1830,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
           <button ref={closeButtonRef} type="button" onClick={onClose} aria-label="Close menu"><X size={20} weight="bold" /></button>
         </header>
         <div className="drawer-scroll">
-          <div className="drawer-section-label">TOOLS</div>
+          <div className="drawer-section-label">TOOL</div>
           <nav className="drawer-nav-list" aria-label="Tools">
             {navItems.map(({ id, label, meta, Icon }) => {
               const active = activeTab === id;
@@ -1759,14 +1840,6 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
                   <span className="drawer-nav-icon"><Icon size={18} weight={active ? "bold" : "regular"} /></span>
                   <strong className="drawer-nav-title">{label}</strong>
                 </>
-              );
-              // The NEF·MOI row carries a rename chevron next to its name; the row's other parts still open the tool.
-              if (id === "moi") return (
-                <div key={id} className={`drawer-nav-item drawer-nav-split${active ? " active" : ""}`}>
-                  <button type="button" aria-current={active ? "page" : undefined} onClick={select}>{lead}</button>
-                  <button type="button" className="drawer-nav-edit" aria-label={`Rename ${label}`} onClick={onRenameMoi}><CaretRight size={14} weight="bold" /></button>
-                  <button type="button" className="drawer-nav-fill" tabIndex={-1} aria-hidden="true" onClick={select}><span className="drawer-nav-meta">{meta}</span></button>
-                </div>
               );
               return (
                 <button
@@ -1782,29 +1855,45 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, on
               );
             })}
           </nav>
-          <section className="drawer-settings" aria-label="Settings">
-            <div className="drawer-section-label">SETTINGS</div>
-            <div className="drawer-basis-row">
-              <strong>Standard time</strong>
-              <DateBasisPill basis={basis} setBasis={setBasis} tzLabel="LOCAL" />
-            </div>
-            <div className="drawer-basis-row">
-              <strong>Density unit</strong>
-              <SegmentedPill label="Density unit" className="calc-mode-pill date-mode-pill unit-pill" value={massUnit} onChange={setMassUnit}
-                options={MASS_UNIT_OPTIONS} />
-            </div>
-            <div className="drawer-basis-row">
-              <strong>Theme</strong>
-              <SegmentedPill label="Theme" className="calc-mode-pill date-mode-pill" value={theme} onChange={setTheme}
-                options={[{ value:"light", label:"Light" }, { value:"dark", label:"Dark" }, { value:"auto", label:"Auto" }]} />
-            </div>
-          </section>
           {watchCard && <button type="button" className="watch-link" onClick={()=>push("watch")} aria-haspopup="dialog">
             <WatchPreview /><span>Apple Watch<small>Setup &amp; features</small></span><CaretRight size={15} weight="bold" />
           </button>}
-          <SupportInfoPanel onSendFeedback={sendFeedback} push={push} />
+          <section className="drawer-settings" aria-label="Setting and about">
+            {[["settings", "Setting", GearSix], ["about", "About", Info]].map(([kind, label, Icon]) => (
+              <button key={kind} type="button" className="drawer-nav-item" onClick={()=>openSub(kind)} aria-haspopup="true">
+                <span className="drawer-nav-icon"><Icon size={18} /></span>
+                <strong className="drawer-nav-title">{label}</strong>
+                <span className="drawer-support-chevron"><CaretRight size={13} weight="bold" /></span>
+              </button>
+            ))}
+          </section>
+          <div className="drawer-footer-meta">
+            <span>Aircraft Timer</span>
+            <span>Version {APP_VERSION}</span>
+          </div>
           {pages.map((page,i)=><AboutPage key={i} page={page} push={push} pop={pop} />)}
         </div>
+        <section className={`drawer-subpage${settingsOpen ? " open" : ""}`} aria-label={subKind === "about" ? "About" : "Setting"} inert={settingsOpen ? undefined : ""}
+          ref={subpageRef} {...subpageTouch}>
+          <div className="drawer-subpage-bar">
+            <button type="button" ref={settingsBackRef} onClick={()=>setSettingsOpen(false)}><CaretLeft size={18} weight="bold" />Back</button>
+            <button type="button" onClick={onClose} aria-label="Close menu"><X size={20} weight="bold" /></button>
+          </div>
+          <div className="drawer-subpage-scroll">
+            {subKind === "about" ? <>
+              <h2>About</h2>
+              <AboutList onSendFeedback={sendFeedback} push={push} />
+            </> : <>
+            <h2>Setting</h2>
+            <SettingGroup title="Standard time" value={basis} onChange={setBasis}
+              options={[{ value:"UTC", label:"UTC" }, { value:"LOCAL", label:"Local" }]} />
+            <SettingGroup title="Density unit" value={massUnit} onChange={setMassUnit} options={MASS_UNIT_OPTIONS} />
+            <SettingGroup title="Fuel type" value={fuelType} onChange={setFuelType} options={FUEL_TYPE_OPTIONS} />
+            <SettingGroup title="Theme" value={theme} onChange={setTheme}
+              options={[{ value:"light", label:"Light" }, { value:"dark", label:"Dark" }, { value:"auto", label:"Auto" }]} />
+            </>}
+          </div>
+        </section>
       </aside>
     </div>
   );
@@ -1823,6 +1912,7 @@ function App() {
   const [tzActive,setTzActive]=useState({UTC:true,KST:true});
   const [basis,setBasis]=useStoredState(DATE_BASIS_KEY, v=>v==="LOCAL"?"LOCAL":"UTC");
   const [massUnit,setMassUnit]=useStoredState(FUEL_MASS_UNIT_STORAGE_KEY, v=>v==="kgm3"?"kgm3":"gcm3");
+  const [fuelType,setFuelType]=useStoredState("aircraftTimeFuelType", v => FUEL_TYPES[v] ? v : "jeta");
   const [theme,storeTheme]=useStoredState(THEME_KEY, t=>t==="auto"||t==="dark"?t:"light"); // first install: light
   const setTheme=next=>{ storeTheme(next); window.applyTheme?.(); };
   useEffect(()=>{ if (Capacitor.getPlatform()==="ios") Appearance.set({ style:theme }).catch(()=>{}); },[theme]);
@@ -1875,7 +1965,7 @@ function App() {
   const tzOffset = liveTz(findTz(selectedTz));
   useEffect(() => {
     if (Capacitor.getPlatform() !== "ios") return;
-    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit }).catch(() => {});
+    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays ?? -1, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit }).catch(() => {});
   }, [basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit]);
 
   useEffect(() => {
@@ -1974,13 +2064,14 @@ function App() {
         onSelectTab={(nextTab)=>switchTab(nextTab)}
         moiLabel={moiTabLabel}
         moiDays={moiConfig.nefMoiDays}
-        onRenameMoi={()=>setRenamingMoi(true)}
         basis={basis}
         setBasis={setBasis}
         theme={theme}
         setTheme={setTheme}
         massUnit={massUnit}
         setMassUnit={setMassUnit}
+        fuelType={fuelType}
+        setFuelType={setFuelType}
       />
       <OnboardingGuide
         open={guideOpen}
@@ -2002,7 +2093,7 @@ function App() {
             const active=tab===id;
             const displayLabel=id==="moi"?moiTabLabel:label;
             return (
-              <button key={id} className="tab-btn" {...tabPress(id)} onClick={()=>{ if(id==="moi" && pressRef.current.fired){ pressRef.current.fired=false; return; } switchTab(id); }} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:17, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
+              <button key={id} className="tab-btn" {...tabPress(id)} onClick={()=>{ if(id==="moi" && pressRef.current.fired){ pressRef.current.fired=false; return; } switchTab(id); }} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:19, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
                 {displayLabel}
               </button>
             );
@@ -2019,7 +2110,7 @@ function App() {
           style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
         >
           {id==="mel"    && <MelTab    basis={basis} setBasis={setBasis} tzOffset={tzOffset} />}
-          {id==="fuel"   && <FuelDensityTab massUnit={massUnit} setMassUnit={setMassUnit} />}
+          {id==="fuel"   && <FuelDensityTab massUnit={massUnit} setMassUnit={setMassUnit} fuelType={fuelType} setFuelType={setFuelType} />}
           {id==="moi"    && <MoiNefTab basis={basis} setBasis={setBasis} tzOffset={tzOffset} config={moiConfig} onConfigChange={saveMoiConfig} />}
           {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={setCalcMode} />}
         </section>)}

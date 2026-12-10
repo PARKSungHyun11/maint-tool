@@ -3,7 +3,7 @@ html, body { height: 100%; margin: 0; }
 body {
   background: #f4f4f2;
   color: #303033;
-  font: 14px/1.5 "League Spartan", system-ui, sans-serif;
+  font: 16px/1.5 "League Spartan", system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 main {
@@ -18,14 +18,14 @@ main {
   padding: 0 max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   overflow-wrap: anywhere;
 }
-.back-nav { position: sticky; top: 0; z-index: 1; background: #f4f4f2; padding-top: max(12px, env(safe-area-inset-top)); margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.back-nav { position: sticky; top: 0; z-index: 1; background: #f4f4f2; padding-top: max(12px, env(safe-area-inset-top)); margin: 0 0 6px; font-size: 16px; font-weight: 600; }
 .back-nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
-h1 { margin: 0 0 4px; font-size: 20px; font-weight: 700; line-height: 1.25; }
-h2 { margin: 16px 0 3px; font-size: 14px; font-weight: 600; }
+h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; line-height: 1.25; }
+h2 { margin: 16px 0 3px; font-size: 16px; font-weight: 600; }
 p, ul { margin: 0 0 8px; }
 ul { padding-inline-start: 18px; }
 li + li { margin-top: 3px; }
-.updated { color: #66666a; font-size: 12px; }
+.updated { color: #66666a; font-size: 14px; }
 a { color: #E8642A; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid #E8642A; outline-offset: 2px; }
 main:focus-visible { outline-offset: -3px; }
@@ -36,3 +36,11 @@ main:focus-visible { outline-offset: -3px; }
   .updated { color: #aeaeb3; }
   a { color: #F0743A; }
 }
+
+.steps{padding-left:22px}
+.steps li{margin:0 0 16px}
+.shot-phone{display:block;width:100%;max-width:300px;height:auto;margin-top:8px;border-radius:14px;border:1px solid #3a3a3d}
+.shot-icon{display:block;width:64px;height:64px;margin-top:8px}
+.shot-row{display:grid;grid-template-columns:repeat(2,140px);gap:10px;margin-top:8px}
+.shot-row .shot-watch{margin-top:0}
+.shot-watch{display:block;width:140px;height:auto;margin-top:8px;border-radius:34px;border:5px solid #3a3a3d;background:#000}

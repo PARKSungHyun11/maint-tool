@@ -24,7 +24,7 @@ public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
             "basis": call.getString("basis") == "LOCAL" ? "LOCAL" : "UTC",
             "tz": call.getString("tz") ?? "auto",
             "tzLabel": call.getString("tzLabel") ?? "",
-            "nefMoiDays": call.getInt("nefMoiDays") ?? 240,
+            "nefMoiDays": call.getInt("nefMoiDays") ?? 240,  // -1 = cleared on the phone
             "nefMoiName": call.getString("nefMoiName") ?? "NEF·MOI",
             "densityUnit": call.getString("densityUnit") == "kgm3" ? "kgm3" : "gcm3",
         ]

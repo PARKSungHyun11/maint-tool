@@ -35,6 +35,15 @@ final class DueDateTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.prefix(5).joined(separator: "\n"))
     }
 
+    func testDaysInMonth() {
+        XCTAssertEqual(DueDate.daysInMonth(year: 2026, month: 2), 28)
+        XCTAssertEqual(DueDate.daysInMonth(year: 2028, month: 2), 29)
+        XCTAssertEqual(DueDate.daysInMonth(year: 2100, month: 2), 28)
+        XCTAssertEqual(DueDate.daysInMonth(year: 2000, month: 2), 29)
+        XCTAssertEqual(DueDate.daysInMonth(year: 2026, month: 4), 30)
+        XCTAssertEqual(DueDate.daysInMonth(year: 2026, month: 12), 31)
+    }
+
     func testFormat() {
         XCTAssertEqual(DueDate.format(CivilDate(year: 2026, month: 12, day: 8)), "08-DEC-2026")
     }

@@ -31,7 +31,7 @@ test('app opens directly into Calc with no login gate, preserves local storage k
 
   assert.doesNotMatch(app, /AuthGateScreen|OAuthProviderButtons|AccountPanel|useOAuthLoginFlow|AUTH_PROVIDERS|Delete account|Continue with Google|Continue with Apple/);
   assert.doesNotMatch(app, /type="email"|type="password"|Forgot password|Offline ready|App information|app-info|park9163@flyasiana\.com|Quick Guide & Support|Menu · Guide & Support/);
-  assert.match(app, /function SupportInfoPanel\(/);
+  assert.match(app, /function AboutList\(/);
   assert.match(app, /function OnboardingGuide\(/);
   assert.match(app, /function SideMenu\(/);
   assert.match(app, /title: "Menu"/);

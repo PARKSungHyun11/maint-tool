@@ -342,3 +342,18 @@ test('time entry shows the digits as typed until it is committed (466 is 4:66, n
   assert.equal(formatDuration(s.result), '10:39');
   assert.equal(s.expr, '5:33 + 5:06');
 });
+
+import { FUEL_TYPES, fuelInRange, fuelDensityFields as fdf } from "../lib/core.js";
+test("fuel spec ranges flag values outside the selected fuel", () => {
+  assert.equal(fuelInRange(0.800, "jeta"), true);
+  assert.equal(fuelInRange(0.775, "jeta"), true);
+  assert.equal(fuelInRange(0.7749, "jeta"), true);   // shown as 0.775
+  assert.equal(fuelInRange(0.774, "jeta"), false);
+  assert.equal(fuelInRange(0.841, "jeta"), false);
+  assert.equal(fuelInRange(0.760, "jetb"), true);
+  assert.equal(fuelInRange(0.845, "jp5"), true);
+  assert.equal(fuelInRange(0.800, "unknown"), true);  // falls back to Jet A / A-1
+  assert.ok(Math.abs(fdf("800", "kgm3", "kgm3").density - 0.8) < 1e-12);
+  assert.ok(Math.abs(fdf("6.68", "lbsgal", "gcm3").density - 6.68 / 8.345404452) < 1e-6);
+  assert.equal(Object.keys(FUEL_TYPES).length, 3);
+});

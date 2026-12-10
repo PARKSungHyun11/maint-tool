@@ -8,7 +8,12 @@ public struct CivilDate: Equatable, Hashable {
 public enum DueDate {
     public static let melDays: [String: Int] = ["B": 3, "C": 10, "D": 120]
     public static let nefMoiDefault = 240
-    private static let months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
+    public static let months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"]
+    /// Days in a Gregorian month (1-12).
+    public static func daysInMonth(year: Int, month: Int) -> Int {
+        if month == 2 { return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28 }
+        return [4, 6, 9, 11].contains(month) ? 30 : 31
+    }
 
     private static func gregorian(_ zone: TimeZone) -> Calendar {
         var c = Calendar(identifier: .gregorian)

@@ -6,13 +6,14 @@ struct AircraftTimerWatchApp: App {
     @StateObject private var settings = WatchSettings()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launching = true
+    @State private var page = 0
     var body: some Scene {
         WindowGroup {
-            TabView {
-                TimeView()
-                MelView()
-                NefMoiView()
-                FuelView()
+            TabView(selection: $page) {
+                TimeView().tag(0)
+                MelView().tag(1)
+                NefMoiView().tag(2)
+                FuelView(isActive: page == 3).tag(3)
             }
             .tabViewStyle(.page)
             .overlay(alignment: .topTrailing) { ClockBlock() }
@@ -31,13 +32,13 @@ struct AircraftTimerWatchApp: App {
 
 /// Black block exactly behind the system clock (top right), fixed above the pages, so a title sliding
 /// in from the next page passes under it instead of overlapping the time.
-/// Measured on 46mm (208pt wide) and 42mm (187pt): clock right edge at 91.7% of the width, glyph bottom at 12.4% of the height.
+/// Runs from left of the clock (room for the yellow Low Power dot) to the screen edge.
+/// Measured on 46mm (208pt wide) and 42mm (187pt): clock right edge at 91.7%, its width about 23%, glyph bottom at 12.4% of the height.
 struct ClockBlock: View {
     var body: some View {
         GeometryReader { g in
             Color.watchSurface
-                .frame(width: 50, height: g.size.height * 0.124 + 3)
-                .padding(.trailing, g.size.width * 0.082 - 3)
+                .frame(width: g.size.width * 0.313 + 20, height: g.size.height * 0.124 + 3)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
         .ignoresSafeArea()
@@ -49,6 +50,8 @@ extension Color {
     static let watchSurface = Color(white: 0.025)
     static let accentOrange = Color(red: 0xE8 / 255, green: 0x64 / 255, blue: 0x2A / 255)
     static let keyGray = Color(white: 0.2)
+    /// Same red as the phone dark theme (--danger #FF6B6B): one red across the app.
+    static let danger = Color(red: 0xFF / 255, green: 0x6B / 255, blue: 0x6B / 255)
 }
 
 

@@ -20,6 +20,12 @@ const webAssets = [
   "icon-aircraft-time-uppercase-512.png",
   "brand-wordmark.png",
   "watch-preview.png",
+  "watch-time.png",
+  "watch-nef.png",
+  "watch-fuel.png",
+  "watch-step-1.png",
+  "watch-step-2.jpg",
+  "watch-step-3.jpg",
   "league-spartan.woff2",
   "config.js",
   "_headers",
@@ -77,7 +83,8 @@ const version = createHash("sha256").update(await readFile("app.js")).update(con
   .update(await readFile("icon-aircraft-time-uppercase-192.png"))
   .update(await readFile("icon-aircraft-time-uppercase-512.png"))
   .update(await readFile("brand-wordmark.png"))
-  .update(await readFile("watch-preview.png"))
+  .update(await readFile("watch-preview.png")).update(await readFile("watch-time.png")).update(await readFile("watch-nef.png")).update(await readFile("watch-fuel.png"))
+  .update(await readFile("watch-step-1.png")).update(await readFile("watch-step-2.jpg")).update(await readFile("watch-step-3.jpg"))
   .update(await readFile("league-spartan.woff2"))
   .digest("hex").slice(0, 16);
 for (const path of ["dist/index.html", "dist/sw.js"]) {
@@ -93,7 +100,7 @@ const htmlPolicy = htmlSecurityPolicy(connectOrigin ? [connectOrigin] : []);
 for (const name of ['index.html', 'privacy.html', 'support.html', 'terms.html']) {
   const path = `dist/${name}`;
   const html = await readFile(path, 'utf8');
-  const pagePolicy = name === "index.html" ? htmlPolicy : "default-src 'none'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'";
+  const pagePolicy = name === "index.html" ? htmlPolicy : "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
   await writeFile(path, html.replace('<head>', `<head>\n  <meta http-equiv="Content-Security-Policy" content="${pagePolicy.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}" />`));
 }
 

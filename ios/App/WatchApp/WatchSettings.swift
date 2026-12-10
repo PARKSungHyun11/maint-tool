@@ -10,7 +10,7 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
     @Published var basisIsUTC: Bool
     @Published var tzIdentifier: String
     @Published var tzLabel: String
-    @Published var nefMoiDays: Int
+    @Published var nefMoiDays: Int  // -1 = cleared on the phone (shows "-"); the phone app starts at 240 again
     @Published var nefMoiName: String
     @Published var densityKgm3: Bool
 
@@ -19,7 +19,7 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
         tzIdentifier = store.string(forKey: "watch.tz") ?? "auto"
         tzLabel = store.string(forKey: "watch.tzLabel") ?? ""
         let days = store.object(forKey: "watch.nefMoiDays") as? Int ?? DueDate.nefMoiDefault
-        nefMoiDays = (0...9999).contains(days) ? days : DueDate.nefMoiDefault
+        nefMoiDays = (-1...9999).contains(days) ? days : DueDate.nefMoiDefault
         nefMoiName = store.string(forKey: "watch.nefMoiName") ?? "NEF·MOI"
         densityKgm3 = store.string(forKey: "watch.densityUnit") == "kgm3"
         super.init()
@@ -54,7 +54,7 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
             }
         } else if let l = c["tzLabel"] as? String { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
         if let u = c["densityUnit"] as? String, u == "gcm3" || u == "kgm3" { densityKgm3 = u == "kgm3"; store.set(u, forKey: "watch.densityUnit") }
-        if let d = c["nefMoiDays"] as? Int, (0...9999).contains(d) { nefMoiDays = d; store.set(d, forKey: "watch.nefMoiDays") }
+        if let d = c["nefMoiDays"] as? Int, (-1...9999).contains(d) { nefMoiDays = d; store.set(d, forKey: "watch.nefMoiDays") }
         if let n = c["nefMoiName"] as? String, !n.isEmpty, n.count <= 18 { nefMoiName = n; store.set(n, forKey: "watch.nefMoiName") }
     }
 
