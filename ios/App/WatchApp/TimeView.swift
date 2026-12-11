@@ -5,6 +5,7 @@ struct TimeView: View {
     @State private var state = TimeCalcState()
     @State private var pop: Pop?      // last key pressed; kept after release so its bubble can shrink away
     @State private var popOn = false
+    @State private var popAt = Date.distantPast   // when the current bubble appeared
 
     /// The pressed key's bubble. Drawn once over the whole keypad, so it always stays a full pill on top.
     struct Pop: Equatable { let label: String, style: KeyStyle, row: Int, col: Int, tall: Bool }
@@ -33,7 +34,7 @@ struct TimeView: View {
         }
     }
 
-    /// Grows from the key to ~1.5x with a soft spring and shrinks back on release. It keeps the keypad's
+    /// Grows once from the key to ~1.5x (ease-out, no bounce) and shrinks back on release. It keeps the keypad's
     /// outer edges like the system Calculator: top row grows down, bottom row up, edge columns inward.
     @ViewBuilder private func bubble(_ w: CGFloat, _ h: CGFloat, _ g: CGFloat) -> some View {
         if let p = pop {
@@ -46,6 +47,7 @@ struct TimeView: View {
                 .offset(x: CGFloat(p.col) * (w + g), y: CGFloat(p.row) * (h + g))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                .id(popAt)   // one view per press
         }
     }
 
@@ -53,12 +55,23 @@ struct TimeView: View {
                      at: (Int, Int), tall: Bool = false) -> some View {
         CalcKey(label: label, width: w, height: tall ? h * 2 + keyGap : h, style: style, onPress: { down in
             if down {
-                // Move the bubble to this key without animating, then grow it on the next frame.
-                pop = Pop(label: label, style: style, row: at.0, col: at.1, tall: tall)
-                popOn = false
-                DispatchQueue.main.async { withAnimation(.spring(response: 0.1, dampingFraction: 0.8)) { popOn = true } }
+                // Move the bubble to this key without animating, then grow it once on the next frame.
+                // No animation here: a new press gets a fresh bubble instead of cross-fading the last key's.
+                var t = Transaction(); t.disablesAnimations = true
+                withTransaction(t) {
+                    pop = Pop(label: label, style: style, row: at.0, col: at.1, tall: tall)
+                    popOn = false
+                    popAt = Date()
+                }
+                DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.12)) { popOn = true } }
             } else if pop?.label == label {
-                withAnimation(.easeOut(duration: 0.12)) { popOn = false }
+                // A quick tap still shows the full bubble: keep it at least 0.15 s, then shrink.
+                let shownAt = popAt
+                let wait = max(0, 0.15 - Date().timeIntervalSince(shownAt))
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    guard popAt == shownAt else { return }   // a newer key took the bubble
+                    withAnimation(.easeOut(duration: 0.15)) { popOn = false }
+                }
             }
         }) {
             state = TimeCalc.reduce(state, k)

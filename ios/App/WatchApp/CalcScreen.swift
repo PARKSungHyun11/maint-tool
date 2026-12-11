@@ -49,9 +49,8 @@ struct PressReporter: ButtonStyle {
 
 enum KeyStyle { case plain, accentText, outlined, filled }
 
-/// One calculator key; ⌫ draws the delete symbol. It only reports press and release (`onPress`);
+/// One calculator key; ⌫ draws the delete symbol. It only reports touch-down and release once each (`onPress`);
 /// the enlarged bubble is drawn by the keypad in one layer above every key, so no neighbour can cut into it.
-/// The tap also reports a press, because a paged watch app reports the pressed state late or not at all for quick taps.
 struct CalcKey: View {
     let label: String
     let width: CGFloat, height: CGFloat
@@ -59,24 +58,19 @@ struct CalcKey: View {
     var onPress: (Bool) -> Void = { _ in }
     let action: () -> Void
     @State private var pressed = false
-    @State private var flash = false
 
     var body: some View {
-        Button {
-            action()
-            flash = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { flash = false }
-        } label: {
+        Button(action: action) {
             KeyFace(label: label, width: width, height: height, style: style)
                 .contentShape(Rectangle().inset(by: -1))
         }
         .buttonStyle(PressReporter { if !$0 { pressed = false } })
         // Touch-down straight from the finger: a Button inside the paged TabView reports its pressed state
-        // only after a short delay, which made the bubble lag behind the touch.
+        // late, so the finger drives the bubble. One down and one up per touch — no second pop on release.
         .simultaneousGesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in if !pressed { pressed = true } }
             .onEnded { _ in pressed = false })
-        .onChange(of: pressed || flash) { _, p in onPress(p) }
+        .onChange(of: pressed) { _, p in onPress(p) }
         .accessibilityLabel(label == "⌫" ? "Delete" : label == "AC" ? "All clear" : label)
     }
 }

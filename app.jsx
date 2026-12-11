@@ -1264,7 +1264,7 @@ const TABS=[
 const TAB_IDS = TABS.map(t=>t.id);
 const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
-const APP_VERSION = "1.0.9";
+const APP_VERSION = "1.0.10";
 
 
 const GUIDE_STEPS = [
