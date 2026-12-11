@@ -163,8 +163,8 @@
     .tour-dot::before { content:""; position:absolute; inset:9px 5px; border-radius:4px; background:var(--text-subtle); transition:all 160ms ease; }
     .tour-dot.active::before { inset-inline:1px; background:var(--accent-action); }
     .tour-btns { display:flex; align-items:center; gap:6px; }
-    .tour-back-btn { min-height:40px; padding:0 14px; border:1px solid var(--border-gray); border-radius:999px; background:var(--surface); color:var(--text-black); font:700 16px/1 inherit; cursor:pointer; }
-    .tour-next-btn { min-height:40px; padding:0 16px; border:1px solid var(--accent-action); border-radius:999px; background:var(--accent-action); color:var(--on-fill); font:700 16px/1 inherit; cursor:pointer; }
+    .tour-back-btn { min-height:44px; padding:0 14px; border:1px solid var(--border-gray); border-radius:999px; background:var(--surface); color:var(--text-black); font:700 16px/1 inherit; cursor:pointer; }
+    .tour-next-btn { min-height:44px; padding:0 16px; border:1px solid var(--accent-action); border-radius:999px; background:var(--accent-action); color:var(--on-fill); font:700 16px/1 inherit; cursor:pointer; }
     .drawer-section-label { padding:0 8px 4px; font-size:13px; font-weight:700; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; }
     .drawer-section-label:has(+ .drawer-nav-list) { padding-bottom:13px; } /* TOOLS → row = row → icon = 13px */
     .drawer-nav-list { display:flex; flex-direction:column; gap:0; }
@@ -328,15 +328,7 @@
     .calendar-wheel [aria-selected="true"] {color:var(--text-black);font-size:22px;font-weight:600}
     .fuel-bar-range {margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
     .fuel-bar-range.is-out {font-weight:700}
-    .fuel-type-button {display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:0 0 4px;padding:0;border:0;background:transparent;color:var(--text-black);font:inherit;font-size:18px;font-weight:700;letter-spacing:.06em;cursor:pointer}
-    .fuel-type-button svg {color:var(--text-muted)}
-    .fuel-type-list {display:flex;flex-direction:column;padding-inline:var(--sheet-inset)}
-    .fuel-sheet {padding-bottom:calc(16.75px + env(safe-area-inset-bottom))}
-    .fuel-type-list button > * {line-height:1}
-    .fuel-type-list button {display:flex;align-items:center;gap:10px;min-height:52px;padding:0;border:0;border-bottom:1px solid var(--border-gray);background:transparent;color:var(--text-black);font:inherit;font-size:var(--sheet-label);font-weight:600;text-align:left;cursor:pointer}
-    .fuel-type-list button:last-child {border-bottom:0}
-    .fuel-type-range {margin-left:auto;font-size:var(--sheet-text);font-weight:400;color:var(--text-muted)}
-    .fuel-type-list button svg {color:var(--accent-ink)}
+    .fuel-type-label {margin:0 0 4px;min-height:36px;display:flex;align-items:center;color:var(--text-black);font-size:18px;font-weight:700;letter-spacing:.06em}
     .calc-display-toolbar .calc-mode-pill button[aria-pressed=true]{background:var(--ink-fill)}
     .field-error {font-size:16px;color:var(--danger);margin-top:8px}
     .calc-layout {--key-rows:6}
@@ -401,7 +393,9 @@
     .fuel-bar {justify-content:flex-start}
     .fuel-bar .calc-mode-pill {margin-left:0;padding:0;gap:0}
     .fuel-bar .calc-mode-pill button {min-height:22px;padding:0 10px}
-    .fuel-fixed-unit {border-radius:999px;background:var(--on-fill);color:var(--accent-action);font-size:14px;font-weight:600;line-height:22px;padding:0 10px}
+    /* Read-only value in a section bar (basis, density unit): settings live in Menu → Setting. */
+    .bar-value {margin-left:auto;font-size:14px;font-weight:600;letter-spacing:normal;color:var(--on-fill)}
+    .fuel-bar .bar-value {margin-left:0}
   </style>
 </head>
 <body>

@@ -357,3 +357,60 @@ test("fuel spec ranges flag values outside the selected fuel", () => {
   assert.ok(Math.abs(fdf("6.68", "lbsgal", "gcm3").density - 6.68 / 8.345404452) < 1e-6);
   assert.equal(Object.keys(FUEL_TYPES).length, 3);
 });
+
+test("due date stays on its calendar day where 23:59 does not exist (America/Nuuk)", () => {
+  // Nuuk jumps from Saturday 23:00 straight to Sunday 00:00 at the end of March.
+  const zone = "America/Nuuk";
+  const b = calcDuePair("B", null, true, "2026-03-28", zone, "LOCAL").local;
+  assert.deepEqual([getPartsInZone(b, zone).month, getPartsInZone(b, zone).day], [3, 31]);
+  const same = calcDuePair("A", "0", true, "2026-03-28", zone, "LOCAL").local;
+  assert.equal(getPartsInZone(same, zone).day, 28);
+});
+
+test("every IANA zone: start + N days lands on that calendar day around DST seasons", () => {
+  for (const zone of Intl.supportedValuesOf("timeZone")) {
+    for (const [m0, len] of [[2, 61], [8, 92]]) {
+      for (let d = 0; d < len; d += 1) {
+        const start = new Date(Date.UTC(2026, m0, 1 + d));
+        const due = calcDuePair("B", null, true, start.toISOString().slice(0, 10), zone, "LOCAL").local;
+        const p = getPartsInZone(due, zone);
+        assert.equal(Date.UTC(p.year, p.month - 1, p.day), Date.UTC(2026, m0, 1 + d + 3), `${zone} ${start.toISOString().slice(0, 10)}`);
+      }
+    }
+  }
+});
+
+test("NORMAL calculator: × and ÷ come before + and −", async () => {
+  const { computeTokens: c } = await import("../lib/core.js");
+  const S = (v) => ({ type: "scalar", v }), O = (v) => ({ type: "op", v });
+  const T = (h, m) => ({ type: "time", h, m }), L = (base) => ({ type: "length", unit: "inch", dim: 1, base });
+  assert.equal(c([S(2), O("+"), S(3), O("×"), S(4)]).v, 14);
+  assert.equal(c([S(10), O("-"), S(6), O("÷"), S(2)]).v, 7);
+  assert.equal(c([S(2), O("×"), S(3), O("+"), S(4), O("×"), S(5)]).v, 26);
+  assert.equal(c([S(200), O("+"), { type: "scalar", v: 0.1, percent: true }]).v, 220);
+  assert.deepEqual(c([T(1, 0), O("+"), T(0, 30), O("×"), S(2)]), { type: "time", h: 2, m: 0, neg: false });
+  // Group results are not rounded before they are added: 60/7 + 60/7 = 17.14 → 0:17.
+  assert.equal(c([T(1, 0), O("÷"), S(7), O("+"), T(1, 0), O("÷"), S(7)]).m, 17);
+  assert.equal(c([L(10), O("+"), L(2), O("×"), S(3)]).value, 16);
+  assert.equal(c([S(1), O("+"), S(5), O("÷"), S(0)]), null);
+});
+
+test("NORMAL calculator precedence with units and %", async () => {
+  const { computeTokens: c, fmtResultStr: f } = await import("../lib/core.js");
+  const S = (v) => ({ type: "scalar", v }), O = (v) => ({ type: "op", v }), P = (v) => ({ type: "scalar", v, percent: true });
+  const T = (h, m) => ({ type: "time", h, m }), L = (b, unit = "inch") => ({ type: "length", unit, dim: 1, base: b });
+  const r = (t) => (c(t) ? f(c(t)) : "Invalid");
+  assert.equal(r([S(2), O("+"), S(3), O("×"), P(0.1)]), "2.3");
+  assert.equal(r([T(0, 30), O("-"), T(1, 0), O("×"), S(2)]), "-1hour 30min");
+  assert.equal(r([L(10), O("-"), L(24, "ft"), O("÷"), S(2)]), "-2inch");
+  assert.equal(r([L(12, "ft"), O("+"), L(6), O("÷"), S(2)]), "1.25ft");
+  assert.equal(r([S(2), O("×"), L(3), O("+"), S(4), O("×"), L(5)]), "26inch");
+  assert.equal(r([T(10, 0), O("÷"), T(2, 0), O("+"), S(1)]), "6");
+  assert.equal(r([S(5), O("÷"), S(0), O("×"), S(0)]), "Invalid");
+  // `a + n% × b` is (n% of a) × b, like a phone calculator (was 200.2).
+  assert.equal(r([S(200), O("+"), P(0.1), O("×"), S(2)]), "240");
+  assert.equal(r([S(200), O("-"), P(0.1), O("÷"), S(2)]), "190");
+  assert.equal(r([L(10), O("+"), P(0.5), O("×"), S(2)]), "20inch");
+  assert.equal(r([T(2, 0), O("+"), P(0.5), O("×"), S(2)]), "4hour 00min");
+  assert.equal(r([P(0.1), O("×"), S(2)]), "0.2");
+});

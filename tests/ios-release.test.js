@@ -81,3 +81,16 @@ test('native and web apps use Aircraft Timer, portrait orientation, and turnkey 
   assert.match(releaseScript, /DEVELOPMENT_TEAM=/);
   assert.match(releaseScript, /-exportArchive/);
 });
+
+test("version is the same in all six places and its last digit is the build number", async () => {
+  const pbx = await readFile("ios/App/App.xcodeproj/project.pbxproj", "utf8");
+  const versions = new Set([...pbx.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]));
+  const builds = new Set([...pbx.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((m) => m[1]));
+  assert.equal(versions.size, 1, "App and WatchApp MARKETING_VERSION differ");
+  assert.equal(builds.size, 1, "App and WatchApp CURRENT_PROJECT_VERSION differ");
+  const [version] = versions;
+  assert.equal([...builds][0], version.split(".")[2], "build number must equal the last digit of the version");
+  assert.equal(JSON.parse(await readFile("package.json", "utf8")).version, version);
+  assert.match(await readFile("app.jsx", "utf8"), new RegExp(`const APP_VERSION = "${version.replace(/\./g, "\\.")}";`));
+  assert.match(await readFile("android/app/build.gradle", "utf8"), new RegExp(`versionName "${version.replace(/\./g, "\\.")}"`));
+});

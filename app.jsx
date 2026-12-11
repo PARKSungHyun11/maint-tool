@@ -12,7 +12,6 @@ import {
   CalendarCheck, Clock, Drop,
   EnvelopeSimple, FileText, LockSimple, Question,
   X,
-  PencilSimple,
   Check, GearSix, Info, MagnifyingGlass, Globe, Warning, ArrowLeft, Trash,
 } from "@phosphor-icons/react";
 import {
@@ -25,6 +24,8 @@ import {
   timeCalcReducer, timeCalcInitial, formatDuration,
   standaloneConversionSheetFor,
   calcDuePair,
+  parseDayCount,
+  NEF_MOI_DEFAULT_DAYS,
   computeTokens,
   fmt29MAR,
   fmtUnitValue,
@@ -168,18 +169,6 @@ function SegmentedPill({ label, value, options, onChange, className = "calc-mode
         </button>
       ))}
     </div>
-  );
-}
-
-function DateBasisPill({ basis, setBasis, tzLabel, className = "calc-mode-pill date-mode-pill" }) {
-  return (
-    <SegmentedPill
-      label="Date basis"
-      className={className}
-      value={basis}
-      onChange={setBasis}
-      options={[{ value: "UTC", label: "UTC" }, { value: "LOCAL", label: tzLabel }]}
-    />
   );
 }
 
@@ -601,7 +590,7 @@ function useStartDateState() {
   return { useCustom, setUseCustom, customDate, setCustomDate };
 }
 
-function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,setBasis,tzOffset,topGap=6}) {
+function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,tzOffset,topGap=6}) {
   const [showPicker, setShowPicker] = useState(false);
   const [tempDate, setTempDate] = useState("");
   const zone = resolveBasisZone(basis, tzOffset);
@@ -615,7 +604,8 @@ function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,setBas
       <div className="section-card">
       <div className="section-bar">
         <span>START DATE</span>
-        <DateBasisPill basis={basis} setBasis={setBasis} tzLabel={tzOffset.label} className="calc-mode-pill date-mode-pill unit-pill" />
+        {/* Read-only: Standard time is changed only in Menu → Setting (owner decision 2026-12-11). */}
+        <span className="bar-value">{basis === "UTC" ? "UTC" : tzOffset.label}</span>
       </div>
       <div className="start-row">
         <SegmentedPill
@@ -688,10 +678,10 @@ function MelDaysSheet({ initial, onSet, onClose, title="CATEGORY A DAYS", resetT
   );
 }
 
-function DueDateSection({ basis, setBasis, tzOffset, startDate, dataTour, children, footer }) {
+function DueDateSection({ basis, tzOffset, startDate, dataTour, children, footer }) {
   return (
     <div>
-      <DateInput {...startDate} basis={basis} setBasis={setBasis} tzOffset={tzOffset} />
+      <DateInput {...startDate} basis={basis} tzOffset={tzOffset} />
       <SectionConnector />
       <div data-tour={dataTour} className="section-card">
         <div className="section-bar due"><span>DUE DATE</span></div>
@@ -714,9 +704,10 @@ function DaysPickerTrigger({ label, ariaLabel, onClick }) {
 
 // All four MEL categories from one start date. Dates sit in fixed-width columns
 // (tabular digits) so the dates line up from row to row.
-function MelTab({basis, setBasis, tzOffset}) {
+function MelTab({basis, tzOffset}) {
   const [picked,setPicked]=useState(null);
-  const [customDays,setCustomDays]=useState("");
+  // Kept across app restarts (owner decision 2026-12-11): the same A interval is often reused.
+  const [customDays,setCustomDays]=useStoredState("aircraftTimeMelADays", v => parseDayCount(v) == null ? "" : String(parseDayCount(v)));
   const startDate = useStartDateState();
   const [showDaysSheet,setShowDaysSheet]=useState(false);
   const dueText=(c,days=customDays)=>{
@@ -727,7 +718,6 @@ function MelTab({basis, setBasis, tzOffset}) {
   return (
     <DueDateSection
       basis={basis}
-      setBasis={setBasis}
       tzOffset={tzOffset}
       startDate={startDate}
       dataTour="mel-cats"
@@ -761,17 +751,17 @@ function MelTab({basis, setBasis, tzOffset}) {
 }
 
 // Name and day count are owner-editable (2026-12-09): days in this tab, name from the side menu chevron. Default 240.
-function MoiNefTab({basis, setBasis, tzOffset, config, onConfigChange}) {
+function MoiNefTab({basis, tzOffset, config, onConfigChange}) {
   const startDate = useStartDateState();
   const [showDaysSheet,setShowDaysSheet]=useState(false);
   const days = config.nefMoiDays; // null = not set
   const due = days == null ? null : deadlineText(calcDuePair("A", days, startDate.useCustom, startDate.customDate, tzOffset.zone, basis), basis, tzOffset.zone);
 
   return (
-    <DueDateSection basis={basis} setBasis={setBasis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card"
+    <DueDateSection basis={basis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card"
       footer={showDaysSheet && (
-        <MelDaysSheet title="INTERVAL DAYS" initial={days == null ? "" : String(days)}
-          onSet={(next)=>{ onConfigChange({ ...config, nefMoiDays: next === "" ? null : Number(next) }); setShowDaysSheet(false); }}
+        <MelDaysSheet title="INTERVAL DAYS" initial={days == null ? "" : String(days)} resetTo={NEF_MOI_DEFAULT_DAYS}
+          onSet={(next)=>{ onConfigChange({ ...config, nefMoiDays: next === "" ? NEF_MOI_DEFAULT_DAYS : Number(next) }); setShowDaysSheet(false); }}
           onClose={()=>setShowDaysSheet(false)} />
       )}>
       <div className="due-card interval-due">
@@ -981,6 +971,8 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     const tc = calc.tokens.slice(0,-1);
     // If there is only one value, exprStr already shows it.
     if (tc.length <= 1) return null;
+    // After a pending × or ÷ the last + / − term is not finished yet (2 + 3 × → 14 later, not 5).
+    if ((lastTok.v === "×" || lastTok.v === "÷") && tc.some(t => t.type === "op" && (t.v === "+" || t.v === "-"))) return null;
     return computeTokens(tc);
   })();
   const convertDisplay = calc.unitType !== null && calc.unitValue !== null ? fmtUnitValue(calc.unitValue, calc.unitType) : null;
@@ -1217,8 +1209,8 @@ const MASS_UNITS = { gcm3:{ label:"g/cm³", placeholder:"0.800" }, kgm3:{ label:
 const MASS_UNIT_OPTIONS = Object.entries(MASS_UNITS).map(([value, info]) => ({ value, label: info.label }));
 const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
 
-function FuelDensityTab({ massUnit, setMassUnit, fuelType, setFuelType }) {
-  const [pickingFuel, setPickingFuel] = useState(false);
+// Density unit and fuel type are read-only here; they are changed in Menu → Setting (owner decision 2026-12-11).
+function FuelDensityTab({ massUnit, fuelType }) {
   const [entry, setEntry] = useState({value:"", unit:massUnit});
   const {massValue, lbsgal, error, density} = fuelDensityFields(entry.value, entry.unit, massUnit);
   const range = FUEL_TYPES[fuelType];
@@ -1236,9 +1228,7 @@ function FuelDensityTab({ massUnit, setMassUnit, fuelType, setFuelType }) {
       <div className="section-card">
         {/* The unit pill is the card's label; the number sits on the right. */}
         <div className={metric ? "section-bar fuel-bar" : "section-bar due fuel-bar"}>
-          {metric ? <SegmentedPill label="Fuel density unit" className="calc-mode-pill date-mode-pill unit-pill"
-            value={massUnit} onChange={setMassUnit} options={MASS_UNIT_OPTIONS} />
-            : <span className="fuel-fixed-unit">{label}</span>}
+          <span className="bar-value">{label}</span>
           <span className={outside ? "fuel-bar-range is-out" : "fuel-bar-range"}>{outside && <Warning size={14} weight="fill" aria-hidden="true" />}{outside ? "LIMIT OVER" : "NORMAL"} : {rangeText(unit)}</span>
         </div>
         <div className="fuel-field-row">
@@ -1254,27 +1244,11 @@ function FuelDensityTab({ massUnit, setMassUnit, fuelType, setFuelType }) {
   };
   return (
     <div data-tour="fuel-card" style={{ marginTop:6 }}>
-      <button type="button" className="fuel-type-button" onClick={()=>setPickingFuel(true)} aria-haspopup="dialog">
-        {range.label.toUpperCase()}<PencilSimple size={14} weight="bold" aria-hidden="true" />
-      </button>
+      <p className="fuel-type-label">{range.label.toUpperCase()}</p>
       {densityCard(true, massValue)}
       <SectionConnector Icon={ArrowsDownUp} />
       {densityCard(false, lbsgal)}
       {error && <p id="fuel-error" className="field-error" role="status">{error}</p>}
-      {pickingFuel && (
-        <BottomSheet title="FUEL TYPE" className="fuel-sheet" onClose={()=>setPickingFuel(false)}>
-          <div className="fuel-type-list" role="radiogroup" aria-label="Fuel type">
-            {Object.entries(FUEL_TYPES).map(([id, t]) => (
-              <button key={id} type="button" role="radio" aria-checked={fuelType === id}
-                onClick={() => { setFuelType(id); setPickingFuel(false); }}>
-                <span>{t.label}</span>
-                {fuelType === id && <Check size={16} weight="bold" aria-hidden="true" />}
-                <span className="fuel-type-range">{t.min.toFixed(3)} ~ {t.max.toFixed(3)}</span>
-              </button>
-            ))}
-          </div>
-        </BottomSheet>
-      )}
     </div>
   );
 }
@@ -1290,7 +1264,7 @@ const TABS=[
 const TAB_IDS = TABS.map(t=>t.id);
 const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
-const APP_VERSION = "1.0.8";
+const APP_VERSION = "1.0.9";
 
 
 const GUIDE_STEPS = [
@@ -1319,7 +1293,7 @@ const GUIDE_STEPS = [
     radius: 14,
     pad: 6,
     title: "Time or Normal",
-    desc: "TIME adds hours and minutes. NORMAL does regular math and units. Tap the clock for history.",
+    desc: "TIME adds hours and minutes. NORMAL does regular math and units; × and ÷ come first. Tap the clock for history.",
   },
   {
     id: "mel-cats",
@@ -1328,7 +1302,7 @@ const GUIDE_STEPS = [
     radius: 20,
     pad: 6,
     title: "MEL Due Dates",
-    desc: "One start date shows all four categories. Tap A to set its days.",
+    desc: "One start date shows all four categories. UTC or local is set in Menu → Setting. Tap A to set its days.",
   },
   {
     id: "moi-card",
@@ -1346,7 +1320,7 @@ const GUIDE_STEPS = [
     radius: 14,
     pad: 8,
     title: "Fuel Density",
-    desc: "Type in either field. The other one converts automatically. Tap the fuel name to change the normal range.",
+    desc: "Type in either field. The other one converts automatically. Unit and fuel type are in Menu → Setting.",
   },
   {
     id: "menu-btn",
@@ -1355,7 +1329,7 @@ const GUIDE_STEPS = [
     radius: 10,
     pad: 4,
     title: "Menu",
-    desc: "Switch tools, set the time basis and theme, and get support.",
+    desc: "Switch tools, open Setting (standard time, density unit, fuel type, theme), and get support.",
   },
 ];
 
@@ -1363,11 +1337,11 @@ const GUIDE_STEPS = [
 const GUIDE_KO = {
   "header-clocks": "배지로 시계를 켜고 끕니다. 화살표로 시간대를 고릅니다.",
   "calc-display": "130은 1:30, 175는 2:15입니다.",
-  "calc-units": "TIME은 시간, NORMAL은 일반·단위 계산입니다. 시계를 누르면 기록이 나옵니다.",
-  "mel-cats": "A~D 마감일을 한 번에 봅니다. A는 눌러서 일수를 정합니다.",
+  "calc-units": "TIME은 시간, NORMAL은 일반·단위 계산입니다(× ÷ 먼저). 시계를 누르면 기록이 나옵니다.",
+  "mel-cats": "A~D 마감일을 한 번에 봅니다. 기준 시간(UTC/현지)은 메뉴 → Setting. A는 눌러서 일수를 정합니다.",
   "moi-card": "시작일부터 달력 날짜로 셉니다. 일수를 눌러 바꾸고, NEF·MOI 탭을 길게 누르면 이름을 바꿀 수 있어요.",
-  "fuel-card": "한 칸에 입력하면 다른 칸이 자동 환산됩니다. 연료 이름을 눌러 정상 범위를 바꿉니다.",
-  "menu-btn": "도구 전환, 기준 시간·테마 설정, 지원.",
+  "fuel-card": "한 칸에 입력하면 다른 칸이 자동 환산됩니다. 단위·연료 종류는 메뉴 → Setting에서 고릅니다.",
+  "menu-btn": "도구 전환, Setting(기준 시간·밀도 단위·연료 종류·테마), 지원.",
 };
 const GUIDE_IS_KO = typeof navigator !== "undefined" && /^ko\b/i.test(navigator.languages?.[0] || navigator.language || "");
 const guideText = (item) => (GUIDE_IS_KO && GUIDE_KO[item.id] ? { ...item, desc: GUIDE_KO[item.id] } : item);
@@ -1794,7 +1768,13 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
   if (!open && !rendered) return null;
   const sendFeedback = () => {
     const subject = encodeURIComponent("Aircraft Timer Feedback");
-    const body = encodeURIComponent(`APP VERSION: ${APP_VERSION}\n\nFEEDBACK:\n`);
+    // Prefilled so support can reproduce a date problem; the user sees and can edit all of it before sending.
+    const ua = navigator.userAgent;
+    const iosVersion = ua.match(/OS (\d+[_\d]*) like Mac OS X/)?.[1];
+    const os = iosVersion ? `iOS ${iosVersion.replace(/_/g, ".")}` : ua.match(/Android [\d.]+/)?.[0] || Capacitor.getPlatform();
+    const device = /iPad/.test(ua) ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : "Web";
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown";
+    const body = encodeURIComponent(`APP VERSION: ${APP_VERSION}\nDEVICE: ${device}, ${os}\nTIME ZONE: ${zone}\nSTANDARD TIME: ${basis}\n\nFEEDBACK:\n`);
     const targetEmail = serviceConfig.feedbackEmail || "msha9163@gmail.com";
     window.location.href = `mailto:${targetEmail}?subject=${subject}&body=${body}`;
   };
@@ -1965,8 +1945,8 @@ function App() {
   const tzOffset = liveTz(findTz(selectedTz));
   useEffect(() => {
     if (Capacitor.getPlatform() !== "ios") return;
-    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays ?? -1, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit }).catch(() => {});
-  }, [basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit]);
+    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays ?? -1, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit, fuelType }).catch(() => {});
+  }, [basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit, fuelType]);
 
   useEffect(() => {
     let mounted = true;
@@ -2109,9 +2089,9 @@ function App() {
           }}
           style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
         >
-          {id==="mel"    && <MelTab    basis={basis} setBasis={setBasis} tzOffset={tzOffset} />}
-          {id==="fuel"   && <FuelDensityTab massUnit={massUnit} setMassUnit={setMassUnit} fuelType={fuelType} setFuelType={setFuelType} />}
-          {id==="moi"    && <MoiNefTab basis={basis} setBasis={setBasis} tzOffset={tzOffset} config={moiConfig} onConfigChange={saveMoiConfig} />}
+          {id==="mel"    && <MelTab    basis={basis} tzOffset={tzOffset} />}
+          {id==="fuel"   && <FuelDensityTab massUnit={massUnit} fuelType={fuelType} />}
+          {id==="moi"    && <MoiNefTab basis={basis} tzOffset={tzOffset} config={moiConfig} onConfigChange={saveMoiConfig} />}
           {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={setCalcMode} />}
         </section>)}
       </div>

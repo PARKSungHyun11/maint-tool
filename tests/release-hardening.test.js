@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 test('release limits file sharing and exposes privacy without an account menu',async()=>{
  const read=p=>readFile(p,'utf8');
- const paths=await read('android/app/src/main/res/xml/file_paths.xml');
- assert.doesNotMatch(paths,/external-path|path="\."/);
- assert.match(paths,/path="exports\/"/);
  const manifest=await read('android/app/src/main/AndroidManifest.xml');
+ assert.doesNotMatch(manifest,/FileProvider/);  // no file export since 2026-12-09
  assert.match(manifest,/allowBackup="false"/);
  assert.match(manifest,/fullBackupContent="@xml\/backup_rules"/);
  assert.match(manifest,/usesCleartextTraffic="false"/);

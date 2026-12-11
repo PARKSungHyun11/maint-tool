@@ -11,6 +11,19 @@ public enum Fuel {
     /// Same as JS fromGcm3ToUnit(lb / factor, "kgm3"): × 1000, one decimal.
     public static func kgm3(fromPounds lb: Double) -> String { fixed(lb / factor * 1000, 1) }
 
+    /// Same as FUEL_TYPES in lib/core.js (g/cm³ limits).
+    public static let types: [String: (label: String, min: Double, max: Double)] = [
+        "jeta": ("Jet A / A-1", 0.775, 0.840),
+        "jetb": ("Jet B", 0.751, 0.802),
+        "jp5": ("JP-5", 0.788, 0.845),
+    ]
+    /// Same as fuelInRange: compare at 3 decimals so a value shown as the limit counts as inside.
+    public static func inRange(gcm3: Double, type: String) -> Bool {
+        let r = types[type] ?? types["jeta"]!
+        let d = (gcm3 * 1000).rounded() / 1000
+        return d >= r.min && d <= r.max
+    }
+
     /// Rounds the shortest decimal representation half-up (Decimal(Double) is not the exact binary value).
     /// Matches JS toFixed except on short-decimal ties such as 2.675; safe here because the factor
     /// products (g × factor, lb ÷ factor with Crown-rounded inputs) never land on such a tie,

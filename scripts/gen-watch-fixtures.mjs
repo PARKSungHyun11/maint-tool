@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { calcDuePair, fmt29MAR, zonedDateToUtc, timeCalcInitial, timeCalcReducer, formatDuration, formatTypedHHMM, fuelDensityFields } from "../lib/core.js";
 
 const ZONES = ["Asia/Seoul", "America/New_York", "Europe/London", "Australia/Sydney",
-  "America/Santiago", "America/Havana", "Asia/Beirut", "Pacific/Chatham", "Asia/Kolkata"];
+  "America/Santiago", "America/Havana", "Asia/Beirut", "Pacific/Chatham", "Asia/Kolkata", "America/Nuuk"];
 const DAYS = [0, 1, 3, 10, 120, 240, 365, 9999];
 const DATES = ["2026-03-07","2026-03-08","2026-03-28","2026-03-29","2026-04-04","2026-04-05",
   "2026-10-03","2026-10-04","2026-10-24","2026-10-25","2026-10-31","2026-11-01",
@@ -17,7 +17,7 @@ const TRANSITIONS = {
   "America/Havana": [[3, 8], [11, 1]], "Asia/Beirut": [[3, 29], [10, 25]],
   "America/Santiago": [[4, 5], [9, 6]], "Europe/London": [[3, 29], [10, 25]],
   "America/New_York": [[3, 8], [11, 1]], "Australia/Sydney": [[4, 5], [10, 4]],
-  "Pacific/Chatham": [[4, 5], [9, 27]],
+  "Pacific/Chatham": [[4, 5], [9, 27]], "America/Nuuk": [[3, 28], [10, 24]],
 };
 // Instants at local 23:59:59 of the day before, 00:00:00 and 00:00:01 of each day, in the zone.
 function zoneNows(zone) {

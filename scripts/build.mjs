@@ -48,7 +48,6 @@ function loadValidatedPublicConfig() {
 
 const { source: configSource } = await loadValidatedPublicConfig();
 // Offline/no-account product: legacy backend keys and origins never enter the release.
-const connectOrigin = "";
 
 await build({
   entryPoints: ["app.jsx"],
@@ -92,11 +91,11 @@ for (const path of ["dist/index.html", "dist/sw.js"]) {
 }
 await writeFile(
   "dist/_headers",
-  (await readFile("_headers", "utf8")).replace("CONNECT_SRC", connectOrigin ? ` ${connectOrigin}` : ""),
+  (await readFile("_headers", "utf8")).replace("CONNECT_SRC", ""),
 );
 
 // HTTP headers do not protect bundled WKWebView pages; carry the same policy in HTML.
-const htmlPolicy = htmlSecurityPolicy(connectOrigin ? [connectOrigin] : []);
+const htmlPolicy = htmlSecurityPolicy([]);  // no network: the app talks to no server
 for (const name of ['index.html', 'privacy.html', 'support.html', 'terms.html']) {
   const path = `dist/${name}`;
   const html = await readFile(path, 'utf8');

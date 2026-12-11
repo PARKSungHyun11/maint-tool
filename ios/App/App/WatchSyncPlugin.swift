@@ -27,6 +27,7 @@ public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
             "nefMoiDays": call.getInt("nefMoiDays") ?? 240,  // -1 = cleared on the phone
             "nefMoiName": call.getString("nefMoiName") ?? "NEF·MOI",
             "densityUnit": call.getString("densityUnit") == "kgm3" ? "kgm3" : "gcm3",
+            "fuelType": ["jeta", "jetb", "jp5"].contains(call.getString("fuelType") ?? "") ? call.getString("fuelType")! : "jeta",  // keys of FUEL_TYPES
         ]
         DispatchQueue.main.async { self.pending = ctx; self.flush() }  // pending is only touched on main
         call.resolve()

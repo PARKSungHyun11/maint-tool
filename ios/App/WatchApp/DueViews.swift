@@ -252,24 +252,21 @@ struct BasisHeader: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            seg("UTC", settings.basisIsUTC) { settings.setBasis(utc: true) }
-            seg(settings.localLabel, !settings.basisIsUTC) { settings.setBasis(utc: false) }
+            // Shows the phone's Standard time; it is changed only in iPhone Menu → Setting (owner decision 2026-12-11).
+            seg("UTC", settings.basisIsUTC)
+            seg(settings.localLabel, !settings.basisIsUTC)
         }
         .padding(3)
         .background(Color.black.opacity(0.35))
         .font(.system(size: 11, weight: .semibold))
     }
 
-    private func seg(_ text: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(text).lineLimit(1)
-                .foregroundStyle(on ? Color.watchSurface : Color.secondary)
-                .frame(maxWidth: .infinity, minHeight: 21)
-                .background(on ? Color.white : .clear, in: Capsule())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+    private func seg(_ text: String, _ on: Bool) -> some View {
+        Text(text).lineLimit(1)
+            .foregroundStyle(on ? Color.watchSurface : Color.secondary)
+            .frame(maxWidth: .infinity, minHeight: 21)
+            .background(on ? Color.white : .clear, in: Capsule())
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

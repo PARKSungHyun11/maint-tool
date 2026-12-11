@@ -13,6 +13,7 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
     @Published var nefMoiDays: Int  // -1 = cleared on the phone (shows "-"); the phone app starts at 240 again
     @Published var nefMoiName: String
     @Published var densityKgm3: Bool
+    @Published var fuelType: String
 
     override init() {
         basisIsUTC = (store.string(forKey: "watch.basis") ?? "UTC") != "LOCAL"
@@ -22,6 +23,8 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
         nefMoiDays = (-1...9999).contains(days) ? days : DueDate.nefMoiDefault
         nefMoiName = store.string(forKey: "watch.nefMoiName") ?? "NEF·MOI"
         densityKgm3 = store.string(forKey: "watch.densityUnit") == "kgm3"
+        let ft = store.string(forKey: "watch.fuelType") ?? "jeta"
+        fuelType = Fuel.types[ft] == nil ? "jeta" : ft
         super.init()
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     }
@@ -37,23 +40,19 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
         return a.isEmpty || (a.hasPrefix("GMT") && a != "GMT") ? "LOCAL" : a
     }
 
-    /// Tapped on the watch; kept until the phone's own basis changes.
-    func setBasis(utc: Bool) { basisIsUTC = utc; store.set(utc ? "UTC" : "LOCAL", forKey: "watch.basis") }
 
     func apply(_ c: [String: Any]) {
-        // The same context is re-delivered on every launch: only a basis the phone actually changed
-        // replaces what was picked on the watch.
-        if let b = c["basis"] as? String, b != store.string(forKey: "watch.phoneBasis") {
-            store.set(b, forKey: "watch.phoneBasis"); basisIsUTC = b != "LOCAL"; store.set(b, forKey: "watch.basis")
-        }
+        // The watch always follows the phone's Standard time setting.
+        if let b = c["basis"] as? String, b == "UTC" || b == "LOCAL" { basisIsUTC = b != "LOCAL"; store.set(b, forKey: "watch.basis") }
         // The label belongs to the zone: drop both if the iPhone sent a zone this watch does not know.
         if let t = c["tz"] as? String {
             if t == "auto" || TimeZone(identifier: t) != nil {
                 tzIdentifier = t; store.set(t, forKey: "watch.tz")
-                if let l = c["tzLabel"] as? String { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
+                if let l = c["tzLabel"] as? String, l.count <= 12 { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
             }
-        } else if let l = c["tzLabel"] as? String { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
+        } else if let l = c["tzLabel"] as? String, l.count <= 12 { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
         if let u = c["densityUnit"] as? String, u == "gcm3" || u == "kgm3" { densityKgm3 = u == "kgm3"; store.set(u, forKey: "watch.densityUnit") }
+        if let f = c["fuelType"] as? String, Fuel.types[f] != nil { fuelType = f; store.set(f, forKey: "watch.fuelType") }
         if let d = c["nefMoiDays"] as? Int, (-1...9999).contains(d) { nefMoiDays = d; store.set(d, forKey: "watch.nefMoiDays") }
         if let n = c["nefMoiName"] as? String, !n.isEmpty, n.count <= 18 { nefMoiName = n; store.set(n, forKey: "watch.nefMoiName") }
     }

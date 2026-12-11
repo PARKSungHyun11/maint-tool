@@ -82,8 +82,8 @@ test("every service-worker precache entry exists", () => {
 
 // The publish directory drifted once: netlify.toml still said "." long after
 // the build started emitting dist/, so the deploy served the repository root —
-// where config.js is gitignored and 404s, and ios/, android/, src/, tests/ and
-// supabase/ are all reachable. These three have to name the same directory.
+// where config.js is gitignored and 404s, and ios/, android/, src/ and tests/
+// are all reachable. These three have to name the same directory.
 test("the build output, Netlify publish dir and Capacitor webDir agree", () => {
   const buildScript = read("scripts/build.mjs");
   const outDir = buildScript.match(/await mkdir\("([^"]+)"/)?.[1];

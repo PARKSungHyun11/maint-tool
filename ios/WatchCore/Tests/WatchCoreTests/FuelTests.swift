@@ -15,6 +15,14 @@ final class FuelTests: XCTestCase {
             XCTAssertEqual(got, c.expected, "\(c.from) \(c.value)")
         }
     }
+    func testFuelTypeLimitsMatchJavaScript() {
+        XCTAssertTrue(Fuel.inRange(gcm3: 0.775, type: "jeta"))
+        XCTAssertTrue(Fuel.inRange(gcm3: 0.8404, type: "jeta"))
+        XCTAssertFalse(Fuel.inRange(gcm3: 0.774, type: "jeta"))
+        XCTAssertFalse(Fuel.inRange(gcm3: 0.841, type: "jeta"))
+        XCTAssertFalse(Fuel.inRange(gcm3: 0.803, type: "jetb"))
+        XCTAssertTrue(Fuel.inRange(gcm3: 0.845, type: "jp5"))
+    }
     func testKnownValue() { XCTAssertEqual(Fuel.pounds(fromGcm3: 0.8), "6.68")
         XCTAssertEqual(Fuel.pounds(fromKgm3: 800), "6.68")
     }

@@ -24,7 +24,7 @@ guard CGImageDestinationFinalize(destination),
 precondition(result.width == 1024 && result.height == 1024)
 precondition([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(result.alphaInfo))
 
-// iOS LaunchScreen Splash.imageset: plain page colour (light #F4F4F2 / dark #121214, index.html --page-bg).
+// iOS LaunchScreen Splash.imageset: plain page colour (light #F4F4F2 / dark #161618, index.html --page-bg).
 // The web start screen then draws the logo in the middle and fills it while the app loads, so no logo here.
 let splashSize = 2732
 func plainSplash(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
@@ -37,7 +37,7 @@ func plainSplash(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
   return image
 }
 let lightSplash = plainSplash(244, 244, 242)
-let darkSplash = plainSplash(18, 18, 20)
+let darkSplash = plainSplash(22, 22, 24)
 for scale in 1...3 {
   for (suffix, image) in [("", lightSplash), ("-dark", darkSplash)] {
     let name = "Default@\(scale)x~universal~anyany\(suffix).png"

@@ -19,7 +19,7 @@ final class DueDateTests: XCTestCase {
         let iso = ISO8601DateFormatter()
         var failures: [String] = []
         let fixtures = try Fixtures.load()
-        XCTAssertEqual(fixtures.due.count, 5520)
+        XCTAssertEqual(fixtures.due.count, 6176)
         for c in fixtures.due {
             let zone = c.basis == "UTC" ? TimeZone(identifier: "UTC")! : TimeZone(identifier: c.zone)!
             let start: CivilDate
