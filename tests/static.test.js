@@ -143,3 +143,28 @@ test("no iCloud conflict copies reach the publish directory or the native bundle
     assert.deepEqual(copies, [], `${dir} carries iCloud conflict copies`);
   }
 });
+
+test("phone, watch and watch complication share the bright orange", () => {
+  const orange = html.match(/--accent-ink:\s*#([0-9a-f]{6});/i)?.[1];
+  assert.equal(orange, "E8642A");
+  assert.equal((html.match(/--accent-ink:/g) || []).length, 1);
+  assert.equal((html.match(/--accent-action:/g) || []).length, 1);
+  assert.match(html, /--accent-action:\s*var\(--accent-ink\)/);
+  const [red, green, blue] = orange.match(/../g);
+  const swiftColor = `Color(red: 0x${red} / 255, green: 0x${green} / 255, blue: 0x${blue} / 255)`;
+  for (const path of ["ios/App/WatchApp/WatchApp.swift", "ios/App/WatchWidgets/Widgets.swift"]) {
+    assert.ok(read(path).includes(swiftColor), path);
+  }
+  assert.doesNotMatch(read("ios/App/WatchWidgets/Widgets.swift"), /foregroundStyle\(\.orange\)/);
+});
+
+test("the split layout uses one breakpoint and swaps panels without the slide animation", () => {
+  const app = read("app.jsx");
+  const query = app.match(/SPLIT_QUERY = "([^"]+)"/)[1].replace(/: /g, ":");
+  assert.ok(html.includes(`@media ${query}{`), "index.html and SPLIT_QUERY disagree");
+  assert.match(app, /animation: split \|\| slideDir===0 \? "none"/); // Calc must not move when a side tab is tapped
+});
+
+test("the selected TIME/NORMAL pill sets a light text colour on its dark fill", () => {
+  assert.match(html, /\.calc-display-toolbar \.calc-mode-pill button\[aria-pressed=true\]\{background:var\(--ink-fill\);color:var\(--on-fill\)\}/);
+});

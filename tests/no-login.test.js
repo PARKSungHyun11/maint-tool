@@ -40,7 +40,7 @@ test('app opens directly into Calc with no login gate, preserves local storage k
   assert.match(app, /aria-label="Skip quick guide"/);
   assert.match(app, /aria-label="Open menu"/);
   assert.match(app, /href="privacy\.html"/);
-  assert.match(app, /href="support\.html"/);
+  assert.match(app, /href=\{SUPPORT_PAGE\}/);
   assert.match(app, /msha9163@gmail\.com/);
   assert.doesNotMatch(app, /<footer style=\{\{textAlign:"center"/);
 
@@ -60,5 +60,28 @@ test('calculator settings retain their existing persistent key and zero-day valu
     assert.equal(JSON.parse(values.get('maintToolCalculatorSettingsV1')).nefMoiDays, 1);
   } finally {
     globalThis.localStorage = before;
+  }
+});
+
+test('calculator reads the latest copy after a partial storage failure', async () => {
+  const key = 'maintToolCalculatorSettingsV1';
+  const before = globalThis.localStorage;
+  const values = new Map();
+  const previousWindow = globalThis.window;
+  globalThis.localStorage = {getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v)};
+  globalThis.window = {localStorage: globalThis.localStorage};
+  try {
+    await services.localStore.calculatorSettings.set({nefMoiName:"Test",nefMoiDays:30});
+    const latest = values.get(key);
+    const stale = JSON.stringify({nefMoiName:"Old",nefMoiDays:240});
+    for (const [native,web] of [[latest,stale],[stale,latest]]) {
+      values.set("CapacitorStorage." + key,native);
+      values.set(key,web);
+      assert.equal((await services.localStore.calculatorSettings.get()).nefMoiDays,30);
+    }
+  } finally {
+    globalThis.localStorage = before;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
   }
 });

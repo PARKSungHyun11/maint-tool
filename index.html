@@ -22,19 +22,17 @@
       /* Unified warm-neutral + cockpit-orange palette (no cool Tailwind grays). */
       --text-black: #303033;
       --text-muted: #66666A;
-      --text-subtle: #9A9A9C;
+      --text-subtle: #76767A; /* 4.1:1 on page, 4.5:1 on cards (was #9A9A9C) */
       --page-bg: #F4F4F2;
       --neutral-fill: #ECECE9;
       --border-gray: #E4E4E1;
       --accent-ink: #E8642A;
-      --accent-action: #E8642A;
+      --accent-action: var(--accent-ink);
+      --on-accent: #242426; /* 4.6:1 on the shared bright orange */
       --danger: #B4232B;
       --surface: #FFFFFF;          /* cards, keys, sheets */
       --ink-fill: #303033;         /* dark filled bars, active tab/pill */
-      --on-fill: #FFFFFF;          /* text on --ink-fill or orange */
-      --accent-soft: #FCEDE5;
-      --accent-muted: #EC8E64;
-      --accent-border: #E8642A55;
+      --on-fill: #FFFFFF;          /* text on neutral filled bars */
       --ink-border: #30303340;
       --sunday: var(--danger); /* one red across the app */
       --saturday: #1756A6;
@@ -56,11 +54,6 @@
       --border-gray: #404044;
       --ink-fill: #55555A;
       --on-fill: #FFFFFF;
-      --accent-ink: #F0743A;
-      --accent-action: #F0743A;
-      --accent-soft: #45291C;
-      --accent-muted: #A9532B;
-      --accent-border: #F0743A66;
       --ink-border: #ECECEA40;
       --danger: #FF6B6B;
       --sunday: var(--danger);
@@ -101,6 +94,8 @@
       --calc-key-gap: clamp(6px,1dvh,10px);
       --calc-layout-gap: clamp(8px,1.2dvh,12px);
     }
+    /* iOS 15.0-15.3 */
+    @supports not (height:1dvh) { #root { --calc-key-height:clamp(40px,7.2vh,1.5cm); --calc-key-gap:clamp(6px,1vh,10px); --calc-layout-gap:clamp(8px,1.2vh,12px); } }
     input, textarea, select { font-size: 18px !important; }
     input.fuel-input { font-size: 30px !important; font-weight: 400; letter-spacing: -.02em; }
     .calc-key:focus { outline: none; }
@@ -138,25 +133,26 @@
       0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,.72), 0 0 0 2.5px #fff, 0 0 0 6px rgba(255,255,255,.28); }
       50% { box-shadow: 0 0 0 9999px rgba(0,0,0,.72), 0 0 0 3px #fff, 0 0 0 11px rgba(255,255,255,.14); }
     }
-    @keyframes tourBubbleIn {
-      from { opacity: 0; transform: translateY(8px) scale(.97); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
-    }
+    @keyframes tourBubbleIn { from { opacity:0; } }
     .tour-root { position:fixed; inset:0; z-index:720; pointer-events:auto; }
     .tour-blocker { position:fixed; inset:0; background:transparent; }
     .tour-spotlight { position:fixed; z-index:721; border-radius:14px; pointer-events:none; animation:spotlightPulse 1.8s ease-in-out infinite; transition:top 320ms cubic-bezier(.22,1,.36,1),left 320ms cubic-bezier(.22,1,.36,1),width 320ms cubic-bezier(.22,1,.36,1),height 320ms cubic-bezier(.22,1,.36,1),border-radius 320ms ease; }
-    .tour-bubble { position:fixed; z-index:722; width:min(336px, calc(100vw - 24px)); background:var(--surface); color:var(--text-black); border:none; border-radius:20px; box-shadow:0 16px 38px rgba(0,0,0,.22); padding:13px 14px 14px; overflow:visible; animation:tourBubbleIn 240ms ease-out; transition:top 300ms cubic-bezier(.22,1,.36,1),left 300ms cubic-bezier(.22,1,.36,1); }
+    /* Docked at the bottom for every step so the buttons stay in one place; under Calc in the two-column layout. */
+    .tour-bubble { position:fixed; z-index:722; left:50%; bottom:calc(14px + env(safe-area-inset-bottom)); width:min(400px, calc(100vw - 24px)); transform:translateX(-50%); background:var(--surface); color:var(--text-black); border-radius:20px; box-shadow:0 16px 38px rgba(0,0,0,.22); padding:13px 14px 14px; animation:tourBubbleIn 240ms ease-out; }
+    @media (min-width:680px) and (min-aspect-ratio:4/5) { .tour-bubble { left:calc(50% - min(25vw, 267px)); } }
     .tour-bubble-body { max-height:calc(100dvh - 48px); overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
-    .tour-arrow { position:absolute; width:12px; height:12px; background:var(--surface); transform:rotate(45deg); }
-    .tour-arrow.up { top:-6px; }
-    .tour-arrow.down { bottom:-6px; }
     .tour-topbar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-    .tour-step-pill { padding:3px 9px; border-radius:999px; background:var(--accent-action); color:var(--on-fill); font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    .tour-step-pill { padding:3px 9px; border-radius:999px; background:var(--accent-action); color:var(--on-accent); font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
     .tour-skip-btn { position:relative; min-height:32px; border:1px solid var(--border-gray); border-radius:999px; background:var(--page-bg); color:var(--text-black); padding:0 12px; font:700 14px/1 inherit; cursor:pointer; }
     .tour-skip-btn::after { content:""; position:absolute; inset:-6px; }
     .tour-title { margin:0; font-size:19px; font-weight:700; letter-spacing:-.01em; color:var(--text-black); line-height:1.25; }
     .tour-title:focus { outline:none; } /* focused only so screen readers announce each step; it isn't a control */
-    .tour-desc { margin:0; font-size:16px; line-height:1.45; color:var(--text-muted); }
+    .tour-desc { margin:0; white-space:pre-line; font-size:16px; line-height:1.45; color:var(--text-muted); }
+    @media (max-height:600px) { .tour-bubble { padding:9px 12px 10px; } .tour-bubble-body { gap:5px; } .tour-title { font-size:17px; } .tour-desc { font-size:14px; line-height:1.35; } } /* small iPhones: leave room for the highlighted dates */
+    .tour-texts { display:grid; }
+    .tour-text { grid-area:1/1; visibility:hidden; }
+    .tour-text.is-current { visibility:visible; animation:tourTextIn 220ms ease-out; }
+    @keyframes tourTextIn { from { opacity:0; } }
     .tour-controls { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:4px; }
     .tour-dots { display:flex; align-items:center; gap:0; }
     .tour-dot { width:16px; height:24px; position:relative; border:0; padding:0; background:transparent; cursor:pointer; }
@@ -164,19 +160,19 @@
     .tour-dot.active::before { inset-inline:1px; background:var(--accent-action); }
     .tour-btns { display:flex; align-items:center; gap:6px; }
     .tour-back-btn { min-height:44px; padding:0 14px; border:1px solid var(--border-gray); border-radius:999px; background:var(--surface); color:var(--text-black); font:700 16px/1 inherit; cursor:pointer; }
-    .tour-next-btn { min-height:44px; padding:0 16px; border:1px solid var(--accent-action); border-radius:999px; background:var(--accent-action); color:var(--on-fill); font:700 16px/1 inherit; cursor:pointer; }
+    .tour-next-btn { min-height:44px; min-width:92px; padding:0 16px; border:1px solid var(--accent-action); border-radius:999px; background:var(--accent-action); color:var(--on-accent); font:700 16px/1 inherit; cursor:pointer; }
     .drawer-section-label { padding:0 8px 4px; font-size:13px; font-weight:700; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; }
     .drawer-section-label:has(+ .drawer-nav-list) { padding-bottom:13px; } /* TOOLS → row = row → icon = 13px */
     .drawer-nav-list { display:flex; flex-direction:column; gap:0; }
     .drawer-nav-item { width:100%; min-height:44px; padding:13px; border:0; border-radius:999px; background:transparent; color:var(--text-black); display:flex; align-items:center; gap:11px; font:inherit; text-align:left; cursor:pointer; transition:background 120ms ease; }
     .drawer-nav-item:active { background:var(--page-bg); }
-    .drawer-nav-item.active { background:var(--accent-action); color:var(--on-fill); }
+    .drawer-nav-item.active { background:var(--accent-action); color:var(--on-accent); }
     .drawer-nav-icon { display:inline-flex; align-items:center; justify-content:center; color:var(--text-muted); flex-shrink:0; }
-    .drawer-nav-item.active .drawer-nav-icon { color:var(--on-fill); }
+    .drawer-nav-item.active .drawer-nav-icon { color:var(--on-accent); }
     .drawer-nav-title { flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px; font-weight:600; color:inherit; }
     .drawer-nav-item.active .drawer-nav-title { font-weight:700; }
     .drawer-nav-meta { font-size:13px; font-weight:500; color:var(--text-muted); white-space:nowrap; flex-shrink:0; }
-    .drawer-nav-item.active .drawer-nav-meta { font-size:13px; font-weight:600; color:var(--on-fill); }
+    .drawer-nav-item.active .drawer-nav-meta { font-size:13px; font-weight:600; color:var(--on-accent); }
     .watch-link {display:flex;align-items:center;gap:13px}
     .watch-link {width:100%;flex:none;margin:auto 0 14px;border:0;background:var(--page-bg);color:var(--text-black);border-radius:18px;text-align:left;font:inherit;font-size:17px;font-weight:650;padding:12px;cursor:pointer}
     .watch-link span {flex:1}
@@ -189,13 +185,13 @@
     .drawer-support-chevron { display:inline-flex; align-items:center; justify-content:center; color:var(--text-subtle); flex-shrink:0; }
     .drawer-footer-meta { margin-top:7px; padding:14px 12px 0; border-top:1px solid var(--border-gray); display:flex; justify-content:space-between; color:var(--text-muted); font-size:13px; }
     @media (max-width:380px) { .flight-log-drawer { width:min(85vw,288px); } }
-    .calc-display-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:-16px -18px 4px;min-height:44px} /* flush with the display edge (14px from tab bar and screen); going further is clipped by the scrolling display */
+    .calc-display-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:-16px -18px 4px;min-height:44px;flex:none} /* flush with the display edge (14px from tab bar and screen); going further is clipped by the scrolling display */
     .calc-display-toolbar .calc-mode-pill{margin:0}
     .calc-mode-pill{display:inline-flex;align-items:center;gap:2px;margin:6px 6px 0 0;padding:2px;border-radius:999px;background:transparent;border:1px solid var(--border-gray);flex-shrink:0}
     .calc-mode-pill button{border:0;border-radius:999px;background:transparent;color:var(--text-muted);font-family:inherit;font-size:13px;font-weight:600;line-height:16px;padding:0 8px;min-height:20px;position:relative;cursor:pointer;touch-action:manipulation;white-space:nowrap;text-transform:uppercase}
     .calc-mode-pill button::after{content:"";position:absolute;inset:-12px 0}
     .calc-mode-pill.date-mode-pill{margin:0 0 0 auto}
-    .calc-mode-pill button[aria-pressed=true]{background:var(--accent-action);color:var(--on-fill);box-shadow:none}
+    .calc-mode-pill button[aria-pressed=true]{background:var(--accent-action);color:var(--on-accent);box-shadow:none}
     .time-calculator{height:100%;display:flex;flex-direction:column;gap:var(--calc-layout-gap,10px);min-height:0}
     .time-display{text-align:right;overflow:auto}
     .time-display output{font-size:28px;font-weight:700;line-height:1.1;overflow-wrap:anywhere;max-width:100%}
@@ -231,13 +227,15 @@
     .section-card:has(.fuel-input:focus) {box-shadow:0 0 0 2px var(--accent-ink)}
     .section-card:has(.fuel-input[aria-invalid="true"]:focus) {box-shadow:0 0 0 2px var(--danger)}
     .section-bar {display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;background:var(--ink-fill);color:var(--on-fill);font-size:14px;font-weight:700;letter-spacing:.08em}
-    .section-bar.due {background:var(--accent-action)}
-    .section-bar label {color:var(--on-fill)}
+    .section-bar.due {background:var(--accent-action);color:var(--on-accent)}
+    .section-bar label {color:inherit}
     .unit-pill button {text-transform:none}
     .section-bar .calc-mode-pill {border-color:rgba(255,255,255,.55)}
     .section-bar .calc-mode-pill button:not([aria-pressed=true]) {color:var(--on-fill)}
     .section-bar .calc-mode-pill button[aria-pressed=true] {background:var(--surface);color:var(--text-black)}
-    .section-bar.due .calc-mode-pill button[aria-pressed=true] {color:var(--accent-ink)}
+    .section-bar.due .calc-mode-pill {border-color:currentColor}
+    .section-bar.due .calc-mode-pill button:not([aria-pressed=true]) {color:var(--on-accent)}
+    .section-bar.due .calc-mode-pill button[aria-pressed=true] {color:var(--text-black)}
     .history-card {display:flex;flex-direction:column;min-height:0;max-height:100%}
     .history-bar {flex-shrink:0;padding:0 4px 0 2px}
     .history-bar small {margin-left:auto;font-size:11px;font-weight:600;letter-spacing:.06em;opacity:.7}
@@ -260,6 +258,8 @@
     .section-card .category-row-action::after {border-radius:0}
     .section-card .due-card:last-child .category-row-action::after {border-radius:0 0 20px 20px}
     .mel-category {position:relative;grid-template-columns:40px max-content minmax(0,1fr)}
+    .section-connector {margin:10px 0}
+    @media (max-height:650px) {.mel-category {min-height:52px;padding-block:6px} .section-connector {margin:0}} /* Fold8 landscape (616px) and 360x640 phones, both minus the Android system bars: keep row D on screen */
     .date-cells {display:inline-grid;grid-template-columns:auto auto auto;align-items:baseline;text-align:center;letter-spacing:0;font-kerning:none}
     .about-page {position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--page-bg);color:var(--text-black);transition:transform 240ms cubic-bezier(.22,.72,.2,1);touch-action:pan-y;overscroll-behavior:contain}
     .about-page::backdrop {background:transparent}
@@ -298,7 +298,7 @@
     .rename-sheet {padding:0 14px calc(28px + env(safe-area-inset-bottom))}
     .rename-sheet .sheet-actions {gap:14px;margin-top:14px}
     .rename-sheet .sheet-heading {margin-bottom:15.25px} /* title text → input = 28px; the 44px heading row adds 12.75px */
-    .sheet-actions .primary {background:var(--accent-action);color:var(--on-fill)}
+    .sheet-actions .primary {background:var(--accent-action);color:var(--on-accent)}
     .sheet-actions .destructive {background:var(--danger);color:var(--on-fill)}
     .sheet-actions button:disabled {background:var(--neutral-fill);color:var(--text-subtle);cursor:default}
     .calendar-toolbar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding-inline:var(--sheet-inset)}
@@ -316,7 +316,7 @@
     .calendar-day[data-weekend="sunday"] {color:var(--sunday)}
     .calendar-day[data-weekend="saturday"] {color:var(--saturday)}
     .calendar-day[aria-current="date"] span {border-color:var(--accent-action)}
-    .calendar-day[aria-pressed="true"] span {background:var(--accent-action);color:var(--on-fill);font-weight:600;border-color:var(--accent-action)}
+    .calendar-day[aria-pressed="true"] span {background:var(--accent-action);color:var(--on-accent);font-weight:600;border-color:var(--accent-action)}
     .calendar-actions {grid-template-columns:1fr 2fr;gap:8px}
     /* sized so the month/year view is as tall as the 6-row day view (toolbar is shorter here without arrows) */
     .calendar-jump {position:relative;display:grid;grid-template-columns:120px 140px;justify-content:center;gap:4px;margin:8px 0;text-align:center;background:linear-gradient(transparent 138px,var(--page-bg) 138px,var(--page-bg) 174px,transparent 174px);border-radius:20px}
@@ -329,14 +329,18 @@
     .fuel-bar-range {margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;letter-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
     .fuel-bar-range.is-out {font-weight:700}
     .fuel-type-label {margin:0 0 4px;min-height:36px;display:flex;align-items:center;color:var(--text-black);font-size:18px;font-weight:700;letter-spacing:.06em}
-    .calc-display-toolbar .calc-mode-pill button[aria-pressed=true]{background:var(--ink-fill)}
+    .calc-display-toolbar .calc-mode-pill button[aria-pressed=true]{background:var(--ink-fill);color:var(--on-fill)}
     .field-error {font-size:16px;color:var(--danger);margin-top:8px}
     .calc-layout {--key-rows:6}
     .time-calculator {--key-rows:5}
     .calc-keypad {display:grid;flex:none;min-height:0;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(var(--key-rows),minmax(44px,1fr));gap:var(--calc-key-gap,8px);height:calc(var(--key-rows) * max(44px,var(--calc-key-height)) + (var(--key-rows) - 1) * var(--calc-key-gap))}
     .tab-panel > .calc-layout {min-height:calc(96px + 6 * max(44px,var(--calc-key-height)) + 5 * var(--calc-key-gap)) !important}
     .tab-panel > .calc-layout:has(.time-calculator) {min-height:calc(96px + 5 * max(44px,var(--calc-key-height)) + 4 * var(--calc-key-gap)) !important}
-    .regular-readout {overflow-wrap:anywhere}
+    /* A long chain scrolls on its own, so the toolbar and the answer always stay visible. */
+    .calc-display > :first-child {display:flex; flex-direction:column; flex-shrink:1000; min-height:56px} /* toolbar + one line; shrinks before the answer does */
+    .calc-expression {min-height:24px; overflow-y:auto}
+    .time-next-day {font-size:17px;font-weight:700;line-height:1.4;color:var(--text-muted);font-variant-numeric:tabular-nums}
+    .calc-readout {flex:0 1 auto; min-height:0; max-width:100%; overflow:hidden auto; overflow-wrap:anywhere}
     .calc-placeholder {font-size:28px;font-weight:700;color:var(--text-subtle)}
     @media(max-width:360px){.tour-controls{flex-wrap:wrap}.tour-btns{margin-left:auto}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.splash-mark .splash-fill{clip-path:none}.menu-overlay.is-closing{display:none}}
@@ -394,8 +398,18 @@
     .fuel-bar .calc-mode-pill {margin-left:0;padding:0;gap:0}
     .fuel-bar .calc-mode-pill button {min-height:22px;padding:0 10px}
     /* Read-only value in a section bar (basis, density unit): settings live in Menu → Setting. */
-    .bar-value {margin-left:auto;font-size:14px;font-weight:600;letter-spacing:normal;color:var(--on-fill)}
+    .bar-value {margin-left:auto;font-size:14px;font-weight:600;letter-spacing:normal;color:inherit}
     .fuel-bar .bar-value {margin-left:0}
+    /* Split layout for wide, not-tall windows (unfolded Fold, iPad landscape): Calc on one side, MEL/NEF/Fuel on the other. Tall ones (iPhone Duo unfolded, iPad portrait) stay one page. */
+    :root{--shell-max:520px}
+    .tab-area{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+    @media (min-width:680px) and (min-aspect-ratio:4/5){
+      :root{--shell-max:1068px}
+      .tab-area.is-split{display:grid;width:100%;max-width:var(--shell-max);margin:0 auto;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+      .is-split>.calc-panel{grid-column:1;grid-row:1 / span 2;height:100%}
+      .is-split>.tab-nav{grid-column:2;grid-row:1}
+      .is-split>.side-panel{grid-column:2;grid-row:2;height:100%}
+    }
   </style>
 </head>
 <body>

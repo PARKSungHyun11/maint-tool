@@ -10,6 +10,7 @@
 		195084FE8ED464D0082E4E17 /* WatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = D122C5491C8E61DFEC2F8385 /* WatchCore */; };
 		2C3EB3E5012200D5AF3A620A /* WatchApp.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 629CB77D40CF52C07D58F50D /* WatchApp.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		31388FCF109DC70E8ABF01E3 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5EE794EC3FE3F86BB5D379CA /* Assets.xcassets */; };
 		3F7047C6F8E9E65A3D6EA8B8 /* WatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD2277B1AF78FB54974A518 /* WatchApp.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -24,13 +25,31 @@
 		89606ADCD34A7C6884F23CEC /* DueViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B671316A363BA5107F50E479 /* DueViews.swift */; };
 		8D128109D13B470F4009F860 /* WatchSyncPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E2A183751D85FF237CCA5E8 /* WatchSyncPlugin.swift */; };
 		8D8549900BA4768E39052BD4 /* TimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4117C40DD1C735BB1C8AA9C /* TimeView.swift */; };
+		A02AE9EBCB138D44AD44C131 /* PhoneWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 54330F4E51B67C580EE37910 /* PhoneWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AC7100010000000000000001 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AC7100010000000000000002 /* PrivacyInfo.xcprivacy */; };
 		B0B1C99D56D7F29B63039CCC /* FuelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C952129465C686742969AF /* FuelView.swift */; };
+		C23F8AC1C1B5B25B86AADDED /* WatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9E12523EA792F8201902E446 /* WatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C288F40EDAFD1D660BB33364 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC8E2F96540EB49C79F7F49A /* Widgets.swift */; };
+		D192ABEE88320F1CD82B4B62 /* Widgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FE8BB639724469ED1BA5A4 /* Widgets.swift */; };
 		D9ED0F290B734433B1B31F3E /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F8B0BD6D8A94357ABF1AEB8 /* SceneDelegate.swift */; };
 		DBC2FE12C039669F176F3C61 /* CalcScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42F3FA278D4AD6BECF84A688 /* CalcScreen.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		21DC061E4475D5E425FF8506 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B42A2ADB858258172DAF0C7A;
+			remoteInfo = PhoneWidgets;
+		};
+		9B00095DA38FBF7ACAF011E2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6F818CEC0E71D2C33B880D7B;
+			remoteInfo = WatchWidgets;
+		};
 		A0C7F80FB9EA671761DA41BD /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
@@ -41,6 +60,28 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		3CDEA0FD64A60B05D4A68CBB /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C23F8AC1C1B5B25B86AADDED /* WatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B4C423E7A49E282FEE970BE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A02AE9EBCB138D44AD44C131 /* PhoneWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E6C0236E16FA13D18001A01E /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -57,6 +98,7 @@
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		34594E1F1FDA57C3ABB551FE /* WatchSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchSettings.swift; sourceTree = "<group>"; };
+		3C389F2A72CA7BDE8B83ABB7 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		42F3FA278D4AD6BECF84A688 /* CalcScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalcScreen.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -66,20 +108,33 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		54330F4E51B67C580EE37910 /* PhoneWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PhoneWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5EE794EC3FE3F86BB5D379CA /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		629CB77D40CF52C07D58F50D /* WatchApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WatchApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		82FE8BB639724469ED1BA5A4 /* Widgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
 		860C5E1074EF63CB2BE97BB9 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		8E2A183751D85FF237CCA5E8 /* WatchSyncPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchSyncPlugin.swift; sourceTree = "<group>"; };
+		8F81842F3B1119CCF7329597 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8F8B0BD6D8A94357ABF1AEB8 /* SceneDelegate.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		9E12523EA792F8201902E446 /* WatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A4117C40DD1C735BB1C8AA9C /* TimeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeView.swift; sourceTree = "<group>"; };
 		AC7100010000000000000002 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B671316A363BA5107F50E479 /* DueViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DueViews.swift; sourceTree = "<group>"; };
 		BCD2277B1AF78FB54974A518 /* WatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchApp.swift; sourceTree = "<group>"; };
+		DC8E2F96540EB49C79F7F49A /* Widgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Widgets.swift; sourceTree = "<group>"; };
 		E5896C8E56077AE5123FB666 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F8C952129465C686742969AF /* FuelView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FuelView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		37E93BCCC6DCDFE3976F411D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3A05E27597D0C63E94DE8E13 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -93,6 +148,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		78B746D6EB375E4BB22A5D9C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,6 +177,13 @@
 			path = WatchApp;
 			sourceTree = "<group>";
 		};
+		18D8DFB85CB9B3FD95153966 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
@@ -122,6 +191,9 @@
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
 				109FAC3BF653A46857BE5B86 /* WatchApp */,
+				923C16092B9B4361059FF3E6 /* WatchWidgets */,
+				76B508B846C64F6660A5409A /* Frameworks */,
+				64C214978546B1C83FE4B2F7 /* PhoneWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -130,6 +202,8 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				629CB77D40CF52C07D58F50D /* WatchApp.app */,
+				9E12523EA792F8201902E446 /* WatchWidgets.appex */,
+				54330F4E51B67C580EE37910 /* PhoneWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -152,6 +226,35 @@
 			path = App;
 			sourceTree = "<group>";
 		};
+		64C214978546B1C83FE4B2F7 /* PhoneWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				82FE8BB639724469ED1BA5A4 /* Widgets.swift */,
+				8F81842F3B1119CCF7329597 /* Info.plist */,
+			);
+			name = PhoneWidgets;
+			path = PhoneWidgets;
+			sourceTree = "<group>";
+		};
+		76B508B846C64F6660A5409A /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				18D8DFB85CB9B3FD95153966 /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		923C16092B9B4361059FF3E6 /* WatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				DC8E2F96540EB49C79F7F49A /* Widgets.swift */,
+				3C389F2A72CA7BDE8B83ABB7 /* Info.plist */,
+				5EE794EC3FE3F86BB5D379CA /* Assets.xcassets */,
+			);
+			name = WatchWidgets;
+			path = WatchWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -163,11 +266,13 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				E6C0236E16FA13D18001A01E /* Embed Watch Content */,
+				4B4C423E7A49E282FEE970BE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				733D6A632F773DF5F57749FC /* PBXTargetDependency */,
+				E82D2051058CFD7CEBF3EF93 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -177,6 +282,23 @@
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
 		};
+		6F818CEC0E71D2C33B880D7B /* WatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 917AFE75733DCABA4294786A /* Build configuration list for PBXNativeTarget "WatchWidgets" */;
+			buildPhases = (
+				2D7B062711DF16CB2D3E2AE1 /* Sources */,
+				78B746D6EB375E4BB22A5D9C /* Frameworks */,
+				6EB40E7E88A0D032B4C009E4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = WatchWidgets;
+			productName = WatchWidgets;
+			productReference = 9E12523EA792F8201902E446 /* WatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		A25C6551322FB92745E76183 /* WatchApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 6284D874DB2CD1ACC91390EF /* Build configuration list for PBXNativeTarget "WatchApp" */;
@@ -184,10 +306,12 @@
 				BFB833F6BEBBF3BEC897F165 /* Sources */,
 				3A05E27597D0C63E94DE8E13 /* Frameworks */,
 				B82D8DA458CBE99887EF442D /* Resources */,
+				3CDEA0FD64A60B05D4A68CBB /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4B92C411EB3458744FEBC02B /* PBXTargetDependency */,
 			);
 			name = WatchApp;
 			packageProductDependencies = (
@@ -196,6 +320,23 @@
 			productName = WatchApp;
 			productReference = 629CB77D40CF52C07D58F50D /* WatchApp.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B42A2ADB858258172DAF0C7A /* PhoneWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 10296B7671E303A7D8C2C644 /* Build configuration list for PBXNativeTarget "PhoneWidgets" */;
+			buildPhases = (
+				FBFE6AC242B8699D8B625877 /* Sources */,
+				37E93BCCC6DCDFE3976F411D /* Frameworks */,
+				1442BC148CEB1B1AA180A8A1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhoneWidgets;
+			productName = PhoneWidgets;
+			productReference = 54330F4E51B67C580EE37910 /* PhoneWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -211,7 +352,15 @@
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
 					};
+					6F818CEC0E71D2C33B880D7B = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+					};
 					A25C6551322FB92745E76183 = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+					};
+					B42A2ADB858258172DAF0C7A = {
 						CreatedOnToolsVersion = 27.2;
 						ProvisioningStyle = Automatic;
 					};
@@ -236,11 +385,20 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				A25C6551322FB92745E76183 /* WatchApp */,
+				6F818CEC0E71D2C33B880D7B /* WatchWidgets */,
+				B42A2ADB858258172DAF0C7A /* PhoneWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		1442BC148CEB1B1AA180A8A1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -252,6 +410,14 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6EB40E7E88A0D032B4C009E4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				31388FCF109DC70E8ABF01E3 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -267,6 +433,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2D7B062711DF16CB2D3E2AE1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C288F40EDAFD1D660BB33364 /* Widgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -290,14 +464,34 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FBFE6AC242B8699D8B625877 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D192ABEE88320F1CD82B4B62 /* Widgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		4B92C411EB3458744FEBC02B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = WatchWidgets;
+			target = 6F818CEC0E71D2C33B880D7B /* WatchWidgets */;
+			targetProxy = 9B00095DA38FBF7ACAF011E2 /* PBXContainerItemProxy */;
+		};
 		733D6A632F773DF5F57749FC /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = WatchApp;
 			target = A25C6551322FB92745E76183 /* WatchApp */;
 			targetProxy = A0C7F80FB9EA671761DA41BD /* PBXContainerItemProxy */;
+		};
+		E82D2051058CFD7CEBF3EF93 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = PhoneWidgets;
+			target = B42A2ADB858258172DAF0C7A /* PhoneWidgets */;
+			targetProxy = 21DC061E4475D5E425FF8506 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -321,13 +515,41 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		12D605339287EDA5935A6848 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = 46H3247PAS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Aircraft Timer";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.beta.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
 		20C40F64D57E292FD1920717 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 46H3247PAS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -338,7 +560,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.beta.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -468,7 +690,7 @@
 				APP_DISPLAY_NAME = "Timer Beta";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 46H3247PAS;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -476,7 +698,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.4;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.beta;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -492,7 +714,7 @@
 				APP_DISPLAY_NAME = "Aircraft Timer";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 46H3247PAS;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -500,7 +722,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -515,7 +737,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 16;
 				DEVELOPMENT_TEAM = 46H3247PAS;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -526,7 +748,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -541,9 +763,106 @@
 			};
 			name = Release;
 		};
+		851843CBD6F5CE49F0A304F1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = 46H3247PAS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Aircraft Timer";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		A2229CBB85203657D9840285 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = 46H3247PAS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PhoneWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Aircraft Timer";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.beta.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FC15DE65F415737D1558F162 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 16;
+				DEVELOPMENT_TEAM = 46H3247PAS;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PhoneWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Aircraft Timer";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.parksunghyun.aircrafttimer.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		10296B7671E303A7D8C2C644 /* Build configuration list for PBXNativeTarget "PhoneWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FC15DE65F415737D1558F162 /* Release */,
+				A2229CBB85203657D9840285 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -567,6 +886,15 @@
 			buildConfigurations = (
 				59900D506C4F003EDA3DC875 /* Release */,
 				20C40F64D57E292FD1920717 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		917AFE75733DCABA4294786A /* Build configuration list for PBXNativeTarget "WatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				851843CBD6F5CE49F0A304F1 /* Release */,
+				12D605339287EDA5935A6848 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

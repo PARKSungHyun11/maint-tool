@@ -67,8 +67,12 @@ test('native and web apps use Aircraft Timer, portrait orientation, and turnkey 
     'ios/App/ExportOptions-AppStore.plist',
     'scripts/release-ios.mjs',
   ].map(p => readFile(p, 'utf8')));
-  assert.doesNotMatch(info, /UIInterfaceOrientationLandscape|UIInterfaceOrientationPortraitUpsideDown/);
-  assert.match(info, /<key>UIRequiresFullScreen<\/key>\s*<true\/>/);
+  // iPad and the unfolded iPhone Duo rotate (owner decision 2026-12-25); other iPhones are held in portrait by the root view controller.
+  const pad = info.match(/UISupportedInterfaceOrientations~ipad<\/key>\s*<array>([\s\S]*?)<\/array>/)[1];
+  assert.equal((pad.match(/UIInterfaceOrientation/g) || []).length, 4);
+  assert.doesNotMatch(info, /UIRequiresFullScreen/);
+  const scene = await readFile(new URL('../ios/App/App/SceneDelegate.swift', import.meta.url), 'utf8');
+  assert.match(scene, /guard largeScreen else \{ return \.portrait \}/);
   assert.match(info, /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
   assert.doesNotMatch(info, /login-callback|CFBundleURLTypes/);
   assert.equal(JSON.parse(manifest).orientation, 'portrait');
@@ -82,14 +86,16 @@ test('native and web apps use Aircraft Timer, portrait orientation, and turnkey 
   assert.match(releaseScript, /-exportArchive/);
 });
 
-test("version is the same in all six places and its last digit is the build number", async () => {
+test("public version matches across platforms and iOS build matches the release metadata", async () => {
   const pbx = await readFile("ios/App/App.xcodeproj/project.pbxproj", "utf8");
   const versions = new Set([...pbx.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]));
   const builds = new Set([...pbx.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((m) => m[1]));
   assert.equal(versions.size, 1, "App and WatchApp MARKETING_VERSION differ");
   assert.equal(builds.size, 1, "App and WatchApp CURRENT_PROJECT_VERSION differ");
   const [version] = versions;
-  assert.equal([...builds][0], version.split(".")[2], "build number must equal the last digit of the version");
+  const { iosBuildNumber } = JSON.parse(await readFile("package.json", "utf8"));
+  assert.ok(Number.isSafeInteger(iosBuildNumber) && iosBuildNumber > 0);
+  assert.equal([...builds][0], String(iosBuildNumber));
   assert.equal(JSON.parse(await readFile("package.json", "utf8")).version, version);
   assert.match(await readFile("app.jsx", "utf8"), new RegExp(`const APP_VERSION = "${version.replace(/\./g, "\\.")}";`));
   assert.match(await readFile("android/app/build.gradle", "utf8"), new RegExp(`versionName "${version.replace(/\./g, "\\.")}"`));

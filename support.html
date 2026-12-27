@@ -10,10 +10,12 @@
   <main tabindex="0">
     <p class="back-nav"><a href="index.html">← Back to Aircraft Timer</a></p>
     <h1>Support</h1>
+    <p><a href="support-ko.html">한국어</a></p>
     <p>Aircraft Timer calculates maintenance dates, time, units and fuel density. It works offline and needs no account.</p>
     <h2>Calculator</h2>
     <ul>
       <li><strong>Time:</strong> Enter 130 for 1:30. Minutes carry over (175 becomes 2:15). Totals can exceed 24 hours.</li>
+      <li><strong>Across midnight:</strong> Subtract the start from the end. 145 − 2330 gives −21:45; when the end is on the next day, read the +24h value under it, 2:15.</li>
       <li><strong>Normal:</strong> Use the unit keys for hour, min, inch, ft or cm. Press = after a single unit value to see its conversions. Multiplication and division are calculated before addition and subtraction (2 + 3 × 4 = 14). A % after + or − is a percentage of the number before it (200 + 10% = 220).</li>
       <li><strong>Switch modes</strong> at the top right. Your choice is saved.</li>
       <li><strong>History</strong> keeps calculations for 12 hours, then deletes them. Tap the clock at the top left; tap a row to copy its result.</li>
@@ -21,10 +23,12 @@
     </ul>
     <h2>MEL, NEF·MOI and Fuel</h2>
     <ul>
-      <li><strong>MEL &amp; NEF·MOI:</strong> Choose UTC or local time in ≡ Menu → Setting → Standard time (the START DATE bar shows which one is used). Choose TODAY or OTHER (or tap the date). For MEL Category A, tap Set days. On NEF·MOI, tap the days to change them. Due dates count from the day after the start date and run to 23:59 of the due day.</li>
-      <li><strong>Fuel:</strong> Enter a value in either card to convert between g/cm³ or kg/m³ and lb/US gal. Choose the density unit and the fuel (for example JET A / A-1) in ≡ Menu → Setting → Density unit / Fuel type. Each card shows the fuel's normal range and LIMIT OVER when a value is outside it.</li>
+      <li><strong>MEL &amp; NEF·MOI:</strong> Choose UTC or local time in ≡ Menu → Setting → Standard time (the START DATE bar shows which one is used). Choose TODAY or OTHER (or tap the date). For MEL Category A, tap Set days. On NEF·MOI, tap the days to change them; to rename NEF·MOI, press and hold its tab at the top. Due dates count from the day after the start date and run to 23:59 of the due day.</li>
+      <li><strong>Fuel:</strong> Enter a value in either card to convert between g/cm³ or kg/m³ and lb/US gal. Choose the density unit and the fuel (for example JET A / A-1) in ≡ Menu → Setting → Density unit / Fuel type. Each card shows the fuel's range and OUTSIDE when the original value is outside it. Limits are checked before rounding. The lb/US gal range shows the first and last valid hundredths.</li>
     </ul>
-    <section id="apple-watch">
+    <h2>Shortcuts and widgets</h2>
+    <p>Press and hold the app icon to open MEL, NEF·MOI or Fuel directly. Add the UTC clock widget to your Home Screen to see UTC and local time together.<span data-ios> On iPhone it needs iOS 17 or later and also fits the Lock Screen.</span> The widget's local time follows the device time zone.</p>
+    <section id="apple-watch" data-ios>
     <h2>Apple Watch</h2>
     <ol class="steps">
       <li>Open the Watch app on iPhone.
@@ -33,7 +37,7 @@
         <img class="shot-phone" src="watch-step-2.jpg" alt="Watch app: the My Watch tab and the Apps row" width="300" height="325"></li>
       <li>Scroll to Available Apps and tap Install next to Aircraft Timer.
         <img class="shot-phone" src="watch-step-3.jpg" alt="Available Apps: Install next to Aircraft Timer" width="300" height="59"></li>
-      <li>Open Aircraft Timer on your watch. If Install is missing, it is already on your watch.
+      <li>Open Aircraft Timer on your watch. If Install is missing, check the app list on your watch and the pairing status on iPhone.
         <div class="shot-row">
           <img class="shot-watch" src="watch-time.png" alt="TIME on Apple Watch: 1:30 + 0:45 = 2:15" width="208" height="248">
           <img class="shot-watch" src="watch-preview.png" alt="MEL on Apple Watch: due dates from START 10-DEC-2026" width="208" height="248">
@@ -41,13 +45,13 @@
           <img class="shot-watch" src="watch-fuel.png" alt="Fuel density on Apple Watch: 0.800 g/cm³ = 6.68 lb/US gal" width="208" height="248">
         </div></li>
     </ol>
-    <p>The TIME calculator, MEL, NEF·MOI and Fuel work on the watch without the iPhone. Standard time, the local time zone, the density unit, the fuel type and the NEF·MOI name and days follow the iPhone settings.</p>
-    <p>Swipe sideways to change tools. Tap START to change the date. For Fuel, tap a value and turn the Digital Crown.</p>
+    <p>The TIME calculator, MEL, NEF·MOI and Fuel work on the watch without the iPhone. The local time zone, the density unit, the fuel type and the NEF·MOI name and days follow the iPhone settings.</p>
+    <p>Swipe sideways to change tools. Tap UTC or local time above START to switch both MEL and NEF·MOI on the watch. Changing Standard time on iPhone updates the watch again. Tap START to change the date. For Fuel, tap a value and turn the Digital Crown.</p>
     </section>
     <h2>Local time</h2>
     <p>Local time follows your device by default. Use the arrow beside the clocks to select a time zone or return to AUTO (device time zone). Check the device date and time when travelling. Use UTC as the work reference.</p>
     <h2>Saved data</h2>
-    <p>Settings and history stay on this device and are not synced. Removing the app or clearing website data deletes them.</p>
+    <p>Calculation history stays on this device. <span data-ios>Your iPhone sends selected settings directly to your paired Apple Watch. Changing UTC or local time on the watch does not change your iPhone settings. </span>Removing the app or clearing website data deletes them.</p>
     <h2>Using results</h2>
     <p>This app is a calculation aid. Verify inputs and results against approved maintenance documents before making maintenance decisions.</p>
     <h2>Contact</h2>

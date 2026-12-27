@@ -17,11 +17,10 @@ public enum Fuel {
         "jetb": ("Jet B", 0.751, 0.802),
         "jp5": ("JP-5", 0.788, 0.845),
     ]
-    /// Same as fuelInRange: compare at 3 decimals so a value shown as the limit counts as inside.
+    /// Use the original input, even when a converted display rounds to the limit.
     public static func inRange(gcm3: Double, type: String) -> Bool {
         let r = types[type] ?? types["jeta"]!
-        let d = (gcm3 * 1000).rounded() / 1000
-        return d >= r.min && d <= r.max
+        return gcm3 >= r.min && gcm3 <= r.max
     }
 
     /// Rounds the shortest decimal representation half-up (Decimal(Double) is not the exact binary value).
@@ -32,5 +31,32 @@ public enum Fuel {
         var exact = Decimal(x), rounded = Decimal()
         NSDecimalRound(&rounded, &exact, digits, .plain)
         return String(format: "%.\(digits)f", NSDecimalNumber(decimal: rounded).doubleValue)
+    }
+}
+
+/// Only an actual edit changes the source. Moving focus never round-trips a displayed value.
+public enum FuelReading: Equatable {
+    case metric(Double) // g/cm³, even when displayed in kg/m³
+    case pounds(Double)
+
+    public var density: Double {
+        switch self {
+        case .metric(let g): return g
+        case .pounds(let lb): return lb / Fuel.factor
+        }
+    }
+
+    public func metricText(kg: Bool) -> String {
+        switch self {
+        case .metric(let g): return kg ? String(format: "%.1f", g * 1000) : String(format: "%.3f", g)
+        case .pounds(let lb): return kg ? Fuel.kgm3(fromPounds: lb) : Fuel.gcm3(fromPounds: lb)
+        }
+    }
+
+    public var poundText: String {
+        switch self {
+        case .metric(let g): return Fuel.pounds(fromGcm3: g)
+        case .pounds(let lb): return String(format: "%.2f", lb)
+        }
     }
 }

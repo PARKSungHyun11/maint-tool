@@ -16,6 +16,7 @@ const STATIC = [
   assetUrl('./manifest.json'),
   assetUrl('./privacy.html'),
   assetUrl('./support.html'),
+  assetUrl('./support-ko.html'),
   assetUrl('./terms.html'),
   assetUrl('./legal.css'),
   assetUrl('./icon-aircraft-time-uppercase-192.png'),
@@ -118,7 +119,7 @@ async function verifyAssetResponse(response, path) {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || e.request.headers?.has('range') || e.request.headers?.has('authorization')) return;
   const url = new URL(e.request.url);
-  const path = ['privacy', 'support', 'terms'].some(name => url.pathname === assetUrl(`./${name}`))
+  const path = ['privacy', 'support', 'support-ko', 'terms'].some(name => url.pathname === assetUrl(`./${name}`))
     ? `${url.pathname}.html` : url.pathname;
   if (url.origin !== self.location.origin || !STATIC.includes(path)
     || ['code', 'access_token', 'refresh_token', 'token', 'token_hash', 'error', 'error_description', 'state'].some(k => url.searchParams.has(k))) return;

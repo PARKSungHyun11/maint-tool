@@ -18,6 +18,8 @@ public struct TimeCalcState: Equatable {
 
 public struct TimeDisplay: Equatable {
     public let main: String, chain: String, isPlaceholder: Bool, isNegative: Bool
+    /// "+24h 2:15": the same result when the end time is on the next day (nextDayMinutes in lib/core.js).
+    public var nextDay: String? = nil
 }
 
 public enum TimeCalc {
@@ -89,6 +91,7 @@ public enum TimeCalc {
         if s.total != nil { chain = s.terms.joined(separator: " ") }
         else if let r = s.result, !s.expr.isEmpty, s.expr != formatDuration(r) { chain = s.expr }
         else { chain = "" }
-        return TimeDisplay(main: main, chain: chain, isPlaceholder: s.input.isEmpty && s.result == nil && s.total == nil, isNegative: negative)
+        let nextDay = s.result.flatMap { $0 < 0 && $0 > -1440 ? "+24h \(formatDuration($0 + 1440))" : nil }
+        return TimeDisplay(main: main, chain: chain, isPlaceholder: s.input.isEmpty && s.result == nil && s.total == nil, isNegative: negative, nextDay: nextDay)
     }
 }

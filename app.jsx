@@ -1,4 +1,5 @@
 import supportPage from "./support.html?raw";
+import supportKoPage from "./support-ko.html?raw";
 import privacyPage from "./privacy.html?raw";
 import termsPage from "./terms.html?raw";
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
@@ -6,7 +7,9 @@ import TimeCalculator from "./src/time-calculator.jsx";
 import React, { useState, useEffect, useReducer, useRef } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { App as NativeApp } from "@capacitor/app";
 import { Keyboard } from "@capacitor/keyboard";
+import { closeTopLayer } from "./src/back-button.js";
 import {
   ArrowDown, ArrowsDownUp, BookOpenText, Calculator, CaretDown, CaretLeft, CaretRight,
   CalendarCheck, Clock, Drop,
@@ -28,7 +31,6 @@ import {
   NEF_MOI_DEFAULT_DAYS,
   computeTokens,
   fmt29MAR,
-  fmtUnitValue,
   fmtLengthStr,
   fmtNum,
   fmtResultStr,
@@ -42,7 +44,9 @@ import {
   pad,
   MEL_CATEGORY_DAYS,
 } from "./lib/core.js";
-import { TZ_LIST, matchesTzSearch, findTz, liveTz, fmtTimeZone } from "./src/timezones.js";
+import { TZ_LIST, matchesTzSearch, findTz, liveTz, fmtTimeZone, deviceZoneOrUtc } from "./src/timezones.js";
+import { REVIEW_KEY, recordUse, shouldAsk } from "./src/review-prompt.js";
+import { readKept, useKept } from "./src/kept-state.js";
 
 import {
   parseOnboardingState,
@@ -61,8 +65,6 @@ const freshHistory = list => list.filter(h => Date.now()-h.ts < HISTORY_TTL_MS);
 // Concept H (2026-12-03): warm light page, white rounded cards, one orange accent.
 const PAGE_BG = "var(--page-bg)";
 const ACCENT = "var(--accent-ink)";
-// Same lightening as TEXT_BLACK → TEXT_MUTED (29% toward the page), for units in the expression line.
-const ACCENT_MUTED = "var(--accent-muted)";
 const SEMANTIC_RED = "var(--danger)";
 const APP_BLUE_BG = "var(--neutral-fill)";
 // Every near-black/near-gray text shade in the app collapses to these three warm neutral tokens,
@@ -73,6 +75,7 @@ const TEXT_SUBTLE = "var(--text-subtle)";
 // Colours live in index.html :root (light) and its prefers-color-scheme: dark block.
 const SURFACE = "var(--surface)";
 const ON_FILL = "var(--on-fill)";
+const ON_ACCENT = "var(--on-accent)";
 
 function readStorage(key, fallback = null) {
   try {
@@ -154,8 +157,8 @@ function resolveBasisZone(basis, tzOffset) {
   return basis === "UTC" ? "UTC" : tzOffset.zone;
 }
 
-function formatStartDate(useCustom, customDate, zone) {
-  return useCustom ? fmt29MAR(new Date(customDate.slice(0, 10) + "T00:00:00Z")) : fmt29MAR(new Date(), zone);
+function formatStartDate(customDate, zone) {
+  return customDate ? fmt29MAR(new Date(customDate.slice(0, 10) + "T00:00:00Z")) : fmt29MAR(new Date(), zone);
 }
 
 function SegmentedPill({ label, value, options, onChange, className = "calc-mode-pill", dataTour }) {
@@ -177,7 +180,7 @@ function deadlineText(pair, zone, localZone) {
 }
 
 function SectionConnector({ Icon = ArrowDown }) {
-  return <div aria-hidden="true" style={{ display:"flex", justifyContent:"center", margin:"10px 0", color:TEXT_BLACK }}>
+  return <div aria-hidden="true" className="section-connector" style={{ display:"flex", justifyContent:"center", color:TEXT_BLACK }}>
     <Icon size={26} weight="bold" />
   </div>;
 }
@@ -199,7 +202,7 @@ function Deadline({text, muted=false}) {
   const digits = s => fixedCells(s, DATE_DIGIT);
   return (
     <span className="deadline" style={muted ? { color:TEXT_SUBTLE } : undefined} aria-label={m ? text : undefined}>
-      {m ? <span aria-hidden="true" className="date-cells"><span>{digits(m[1])}</span><span style={{ width:`${MONTH_CELL + .76}em`, fontKerning:"normal" }}>-<span style={{ letterSpacing:monthTrack(m[2]), marginRight:`calc(-1 * ${monthTrack(m[2])})` }}>{m[2]}</span>-</span><span>{digits(m[3])}</span></span> : text}
+      {m ? <span aria-hidden="true" className="date-cells"><span>{digits(m[1])}</span><span style={{ minWidth:`${MONTH_CELL + .76}em`, whiteSpace:"nowrap", fontKerning:"normal" }}>-<span style={{ letterSpacing:monthTrack(m[2]), marginRight:`calc(-1 * ${monthTrack(m[2])})` }}>{m[2]}</span>-</span><span>{digits(m[3])}</span></span> : text}
     </span>
   );
 }
@@ -219,14 +222,20 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
   const [,tick]=useState(0);
   const [showTzPicker, setShowTzPicker] = useState(false);
   const tzTriggerRef = useRef(null);
-  useEffect(()=>{ const iv=setInterval(()=>tick(n=>n+1),1000); return ()=>clearInterval(iv); },[]);
+  // Tick as each second begins: a plain 1000 ms interval keeps its starting offset and shows the time up to a second late.
+  useEffect(()=>{
+    let timer;
+    const run=()=>{ tick(n=>n+1); timer=setTimeout(run, 1000-Date.now()%1000); };
+    run();
+    return ()=>clearTimeout(timer);
+  },[]);
   const now=new Date();
   const fmtU=(d)=>`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
   const tz = liveTz(findTz(selectedTz), now);
   const toggleClock = key => setTzActive(prev => { const next = { ...prev, [key]: !prev[key] }; return (!next.UTC && !next.KST) ? prev : next; });
 
   return (
-    <div style={{ width:"100%", maxWidth:520, margin:"0 auto", background:PAGE_BG, padding:"6px 14px 2px", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100 }}>
+    <div style={{ width:"100%", maxWidth:"var(--shell-max)", margin:"0 auto", background:PAGE_BG, padding:"6px 14px 2px", display:"flex", justifyContent:"space-between", alignItems:"center", position:"sticky", top:0, zIndex:100 }}>
       <div style={{ display:"flex", alignItems:"center", gap:4, minWidth:0 }}>
         <button data-tour="menu-btn" onClick={onMenuClick} id="open-navigation-menu" aria-haspopup="dialog" aria-controls={menuOpen ? "navigation-menu" : undefined} aria-label="Open menu" aria-expanded={menuOpen}
           style={{ width:44, height:44, marginLeft:-5, display:"flex", alignItems:"center", justifyContent:"center", background:"transparent", border:"none", color:TEXT_BLACK, cursor:"pointer", padding:0, flexShrink:0, WebkitTapHighlightColor:"transparent" }}>
@@ -248,7 +257,7 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
         <div style={{ display:"flex", alignItems:"center" }}>
           <div style={{ width:55, display:"flex", justifyContent:"flex-end" }}>
             <button className="clock-control" aria-label="Show UTC clock" aria-pressed={tzActive.UTC} aria-disabled={tzActive.UTC && !tzActive.KST} onClick={()=>toggleClock("UTC")}
-              style={clockBadgeStyle(tzActive.UTC, { activeBg:"var(--accent-action)", activeBorder:"var(--accent-action)", activeColor:ON_FILL })}>
+              style={clockBadgeStyle(tzActive.UTC, { activeBg:"var(--accent-action)", activeBorder:"var(--accent-action)", activeColor:ON_ACCENT })}>
               <span style={{marginRight:2,fontSize:13,lineHeight:1}}>🇬🇧</span><span style={{lineHeight:1}}>UTC</span>
             </button>
           </div>
@@ -264,7 +273,8 @@ function Header({ tzActive, setTzActive, selectedTz, tzSelection, setTzSelection
             </button>
             <button className="clock-control" aria-label={`Show local clock (${tz.label})`} aria-pressed={tzActive.KST} aria-disabled={tzActive.KST && !tzActive.UTC} onClick={()=>toggleClock("KST")}
               style={clockBadgeStyle(tzActive.KST, { activeBg:"var(--ink-fill)", activeBorder:"var(--ink-fill)", activeColor:ON_FILL })}>
-              <span style={{ marginRight:2, fontSize:13, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span><span style={{ lineHeight:1 }}>{tz.label}</span>
+              {/* A zone outside the list has no short name (GMT+5:30): the badge only has room for "+5:30". */}
+              {!/^GMT[+-]/.test(tz.label) && <span style={{ marginRight:2, fontSize:13, lineHeight:1, display:"flex", alignItems:"center", justifyContent:"center" }}>{tz.flag}</span>}<span style={{ lineHeight:1 }}>{tz.label.replace(/^GMT(?=[+-])/, "")}</span>
             </button>
           </div>
           <TimeText value={tzActive.KST?fmtTimeZone(now, tz.zone):"--:--:--"} active={tzActive.KST} color={TEXT_BLACK} />
@@ -464,14 +474,15 @@ function useSwipeDismiss({ axis, onDismiss, canStart, stopPropagation = false, r
   const handlers = {
     onTouchStart: event => {
       if (stopPropagation) event.stopPropagation();
-      if (event.touches.length !== 1) return;
+      if (event.touches.length !== 1) return handlers.onTouchCancel(event);
       if (canStart && !canStart(event)) return;
       dragRef.current = { x: event.touches[0].clientX, y: event.touches[0].clientY, t: Date.now(), locked: false };
     },
     onTouchMove: event => {
       if (stopPropagation) event.stopPropagation();
       const start = dragRef.current;
-      if (!start || event.touches.length !== 1) return;
+      if (event.touches.length !== 1) return handlers.onTouchCancel(event);
+      if (!start) return;
       const dx = event.touches[0].clientX - start.x;
       const dy = event.touches[0].clientY - start.y;
       const primary = (isDown ? dy : dx) * sign;
@@ -511,7 +522,7 @@ function useSwipeDismiss({ axis, onDismiss, canStart, stopPropagation = false, r
 
 function trapTabFocus(event, container, selector) {
   if (event.key !== "Tab" || !container) return;
-  const items = [...container.querySelectorAll(selector)];
+  const items = [...container.querySelectorAll(selector)].filter(el => !el.closest("[inert]") && el.getClientRects().length);
   if (!items.length) return;
   const first = items[0];
   const last = items[items.length - 1];
@@ -530,7 +541,8 @@ function BottomSheet({ title, headerAction, className, onClose, onKeyDown, child
     stopPropagation: true,
     canStart: event => !event.target?.closest?.(".calendar-wheel") && !(event.target?.closest?.(".tz-list")?.scrollTop > 0) && !(ref.current && ref.current.scrollTop > 0),
   });
-  const native = typeof HTMLDialogElement !== "undefined" && typeof HTMLDialogElement.prototype.showModal === "function";
+  useNativeDim(true, 0.4, 25);
+  const native = HAS_DIALOG;
   React.useLayoutEffect(() => {
     const dialog = ref.current;
     if (native) {
@@ -584,21 +596,22 @@ function SheetActions({ onCancel, className = "", children }) {
   );
 }
 
-function useStartDateState() {
-  const [useCustom, setUseCustom] = useState(false);
-  const [customDate, setCustomDate] = useState("");
-  return { useCustom, setUseCustom, customDate, setCustomDate };
+// "" = TODAY, otherwise the OTHER date. Kept through a page reload: slipping back to TODAY unnoticed would move every due date.
+function useStartDateState(tab) {
+  const [customDate, setCustomDate] = useState(() => readKept(keptKey(`start-${tab}`), v => /^\d{4}-\d\d-\d\dT00:00$/.test(v), ""));
+  useKept(keptKey(`start-${tab}`), customDate);
+  return { customDate, setCustomDate };
 }
 
-function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,tzOffset,topGap=6}) {
+function DateInput({customDate,setCustomDate,basis,tzOffset,topGap=6}) {
   const [showPicker, setShowPicker] = useState(false);
   const [tempDate, setTempDate] = useState("");
   const zone = resolveBasisZone(basis, tzOffset);
   const openCustomPicker = () => {
-    setTempDate(useCustom ? customDate : calendarToday(zone));
+    setTempDate(customDate || calendarToday(zone));
     setShowPicker(true);
   };
-  const shown = formatStartDate(useCustom, customDate, zone);
+  const shown = formatStartDate(customDate, zone);
   return (
     <div style={{ marginTop:topGap }}>
       <div className="section-card">
@@ -611,9 +624,9 @@ function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,tzOffs
         <SegmentedPill
           label="Start date mode"
           className="calc-mode-pill date-mode-pill"
-          value={useCustom ? "OTHER" : "TODAY"}
+          value={customDate ? "OTHER" : "TODAY"}
           onChange={mode => {
-            if (mode === "TODAY") { blurActiveInput(); setUseCustom(false); setShowPicker(false); }
+            if (mode === "TODAY") { blurActiveInput(); setCustomDate(""); setShowPicker(false); }
             else openCustomPicker();
           }}
           options={[
@@ -622,19 +635,19 @@ function DateInput({useCustom,setUseCustom,customDate,setCustomDate,basis,tzOffs
           ]}
         />
         <button type="button" className="start-date-button" aria-label={`Change start date, ${shown}`} aria-haspopup="dialog" onClick={openCustomPicker}>
-          <Deadline text={shown} />{useCustom && <CaretDown size={14} weight="bold" aria-hidden="true" />}
+          <Deadline text={shown} />{customDate && <CaretDown size={14} weight="bold" aria-hidden="true" />}
         </button>
       </div>
       </div>
 
       {showPicker && (
         <BottomSheet title="START DATE" className="calendar-sheet"
-          headerAction={<button type="button" className="sheet-header-action" onClick={()=>{setUseCustom(false);setShowPicker(false);}}>TODAY</button>}
+          headerAction={<button type="button" className="sheet-header-action" onClick={()=>{setCustomDate("");setShowPicker(false);}}>TODAY</button>}
           onClose={()=>setShowPicker(false)}>
             <CustomDatePicker value={tempDate} todayValue={calendarToday(zone)}
               onChange={setTempDate}
               onCancel={()=>setShowPicker(false)}
-              onApply={()=>{ setCustomDate(tempDate); setUseCustom(true); setShowPicker(false); }} />
+              onApply={()=>{ setCustomDate(tempDate); setShowPicker(false); }} />
         </BottomSheet>
       )}
     </div>
@@ -708,11 +721,11 @@ function MelTab({basis, tzOffset}) {
   const [picked,setPicked]=useState(null);
   // Kept across app restarts (owner decision 2026-12-11): the same A interval is often reused.
   const [customDays,setCustomDays]=useStoredState("aircraftTimeMelADays", v => parseDayCount(v) == null ? "" : String(parseDayCount(v)));
-  const startDate = useStartDateState();
+  const startDate = useStartDateState("mel");
   const [showDaysSheet,setShowDaysSheet]=useState(false);
   const dueText=(c,days=customDays)=>{
     if(c==="A"&&!days) return null;
-    const pair=calcDuePair(c,days,startDate.useCustom,startDate.customDate,tzOffset.zone,basis);
+    const pair=calcDuePair(c,days,startDate.customDate!=="",startDate.customDate,tzOffset.zone,basis);
     return deadlineText(pair, basis, tzOffset.zone);
   };
   return (
@@ -735,7 +748,7 @@ function MelTab({basis, tzOffset}) {
           return (
             <div key={c} className="due-card mel-category" style={{ boxShadow:on?`inset 0 0 0 2px ${ACCENT}`:"none", cursor:"pointer" }}>
               <button type="button" className={isA ? "category-letter" : "category-row-action"} aria-pressed={on} aria-label={`Highlight category ${c}`} onClick={()=>setPicked(on?null:c)}
-                style={{ width:40, height:40, border:"none", borderRadius:12, background:on?ACCENT:"transparent", color:on?ON_FILL:ACCENT, fontSize:25, fontWeight:700, cursor:"pointer", fontFamily:"inherit", padding:0 }}>{c}</button>
+                style={{ width:40, height:40, border:"none", borderRadius:12, background:on?ACCENT:"transparent", color:on?ON_ACCENT:ACCENT, fontSize:25, fontWeight:700, cursor:"pointer", fontFamily:"inherit", padding:0 }}>{c}</button>
               {isA
                 ? <DaysPickerTrigger label={customDays?dayCountLabel(customDays):"Set days"}
                     ariaLabel={customDays?`Change category A interval, ${dayCountLabel(customDays)}`:"Set category A days"}
@@ -752,10 +765,10 @@ function MelTab({basis, tzOffset}) {
 
 // Name and day count are owner-editable (2026-12-09): days in this tab, name from the side menu chevron. Default 240.
 function MoiNefTab({basis, tzOffset, config, onConfigChange}) {
-  const startDate = useStartDateState();
+  const startDate = useStartDateState("moi");
   const [showDaysSheet,setShowDaysSheet]=useState(false);
   const days = config.nefMoiDays; // null = not set
-  const due = days == null ? null : deadlineText(calcDuePair("A", days, startDate.useCustom, startDate.customDate, tzOffset.zone, basis), basis, tzOffset.zone);
+  const due = days == null ? null : deadlineText(calcDuePair("A", days, startDate.customDate!=="", startDate.customDate, tzOffset.zone, basis), basis, tzOffset.zone);
 
   return (
     <DueDateSection basis={basis} tzOffset={tzOffset} startDate={startDate} dataTour="moi-card"
@@ -780,7 +793,7 @@ function MoiNefTab({basis, tzOffset, config, onConfigChange}) {
 function useKeyboardHeight() {
   const [height,setHeight]=useState(0);
   useEffect(()=>{
-    if (!Capacitor.isNativePlatform()) return;
+    if (Capacitor.getPlatform()!=="ios") return; // Android already shrinks the page above the keyboard
     const subs=[
       Keyboard.addListener("keyboardWillShow", info=>setHeight(info.keyboardHeight||0)),
       Keyboard.addListener("keyboardWillHide", ()=>setHeight(0)),
@@ -848,15 +861,11 @@ function renderExpressionText(text, unitStyle={}, textStyle={}) {
       : <span key={i} style={{ fontWeight:CALC_FONT_WEIGHT, ...textStyle }}>{part}</span>
   );
 }
-// Built once: a new Intl formatter per history row on every render was the slow part of opening History.
-const HISTORY_CLOCK = new Intl.DateTimeFormat("en-GB", {hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
-const HISTORY_DAY = new Intl.DateTimeFormat("en-US", {month:"short", day:"numeric"});
+// Date's own local fields, not a saved Intl formatter: that one keeps the old zone after the phone changes time zone.
 function historyDateLabel(ts) {
   const d = new Date(ts);
-  const now = new Date();
-  const sameDay = d.getFullYear()===now.getFullYear() && d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
-  const clock = HISTORY_CLOCK.format(d);
-  return sameDay ? clock : `${HISTORY_DAY.format(d).toUpperCase()} ${clock}`;
+  const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.toDateString() === new Date().toDateString() ? clock : `${fmt29MAR(d, deviceZoneOrUtc()).slice(0, 6)} ${clock}`;
 }
 function getSavedCalcHistory() {
   try {
@@ -864,6 +873,15 @@ function getSavedCalcHistory() {
   } catch {
     return [];
   }
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  // Some web views refuse the clipboard API; the older command still works there.
+  const area = document.createElement("textarea");
+  area.value = text; area.readOnly = true; area.style.cssText = "position:fixed;top:0;opacity:0";
+  document.body.append(area); area.select();
+  try { return document.execCommand("copy"); } catch { return false; } finally { area.remove(); }
 }
 
 const CALC_DISPLAY_STYLE = { background:"transparent", borderRadius:0, border:"none", padding:"16px 18px", boxShadow:"none", flex:"1 1 auto", minHeight:"var(--calc-display-min-height, 150px)", display:"flex", flexDirection:"column", justifyContent:"space-between" };
@@ -874,7 +892,7 @@ const CALC_KEY = {
   clear:    {bg:SURFACE, col:ACCENT, bd:ACCENT, fs:22, fw:500},
   back:     {bg:SURFACE, col:ACCENT, bd:SURFACE, fs:28, fw:400},
   operator: {bg:SURFACE, col:"var(--key-operator)", bd:SURFACE, fs:35, fw:400},
-  equals:   {bg:ACCENT, col:ON_FILL, bd:ACCENT, fs:37, fw:400},
+  equals:   {bg:ACCENT, col:ON_ACCENT, bd:ACCENT, fs:37, fw:400},
 };
 
 const CALC_KEY_RADIUS = 20;
@@ -905,9 +923,11 @@ function CalcButton({label, ariaLabel, action, dispatch, col=TEXT_BLACK, bg=SURF
 }
 
 function AcTimeTab({mode,onModeChange,active=true}) {
-  const [timeState,timeDispatch]=useReducer(timeCalcReducer,undefined,timeCalcInitial);
+  const [timeState,timeDispatch]=useReducer(timeCalcReducer,undefined,()=>readKept(keptKey("time"), v=>typeof v.input==="string" && Array.isArray(v.terms), timeCalcInitial()));
+  useKept(keptKey("time"), timeState);
 
-  const [calc, dispatch] = useReducer(calcReducer, null, initCalc);
+  const [calc, dispatch] = useReducer(calcReducer, null, ()=>readKept(keptKey("normal"), v=>typeof v.buffer==="string" && Array.isArray(v.tokens), initCalc()));
+  useKept(keptKey("normal"), calc);
 
   const [history, setHistory] = useState(getSavedCalcHistory);
   const lastSavedHistory = useRef(history);
@@ -925,6 +945,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
 
   const pushHistory = (item) => {
     if (!item || !item.expr || !item.result) return;
+    if (item.kind === "calc") maybeAskForReview();
     setHistory(prev => {
       const last = prev[0];
       if (last && last.expr === item.expr && last.result === item.result && last.kind === item.kind) return prev;
@@ -946,6 +967,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     if (!finalToks.length) return;
     const result = computeTokens(finalToks);
     if (!result) return;
+    if (finalToks.length === 1 && !finalToks[0].percent) return; // "8 =" is not a calculation
     const exprStr = formatTokens(finalToks);
     const resultStr = fmtResultStr(result);
     pushHistory({expr:exprStr, result:resultStr, kind:"calc"});
@@ -975,7 +997,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
     if ((lastTok.v === "×" || lastTok.v === "÷") && tc.some(t => t.type === "op" && (t.v === "+" || t.v === "-"))) return null;
     return computeTokens(tc);
   })();
-  const convertDisplay = calc.unitType !== null && calc.unitValue !== null ? fmtUnitValue(calc.unitValue, calc.unitType) : null;
+  const convertDisplay = calc.unitType !== null && calc.unitValue !== null ? `${fmtNum(calc.unitValue)} ${calc.unitType}` : null;
 
 
   const modeControl = (
@@ -1014,12 +1036,21 @@ function AcTimeTab({mode,onModeChange,active=true}) {
   };
   const copyHistoryResult = (value, idx) => {
     if (!value) return;
-    navigator.clipboard?.writeText?.(value).catch(() => {});
-    setCopiedIdx(idx);
-    window.clearTimeout(copiedTimer.current);
-    copiedTimer.current = window.setTimeout(() => setCopiedIdx(null), 1300);
+    copyText(value).then(ok => {
+      if (!ok) return; // never say "Copied" when nothing was
+      setCopiedIdx(idx);
+      window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopiedIdx(null), 1300);
+    });
   };
   useEffect(() => () => window.clearTimeout(copiedTimer.current), []);
+
+  // A long chain scrolls: keep its newest part in view (the toolbar and the answer do not scroll).
+  const layoutRef = useRef(null);
+  React.useLayoutEffect(() => {
+    const chain = layoutRef.current?.querySelector(".calc-expression");
+    if (chain) chain.scrollTop = chain.scrollHeight;
+  }, [calc, timeState, mode, showHistory]);
 
   const calcKeyRef = useRef(null);
   calcKeyRef.current = { mode, handleEquals, handleTimeAction };
@@ -1030,6 +1061,8 @@ function AcTimeTab({mode,onModeChange,active=true}) {
       const target = event.target;
       if (target && (target.matches?.("input, textarea, select") || target.closest?.("dialog"))) return;
       const k = event.key;
+      // Enter on a button reached with Tab presses that button instead of "=".
+      if (k === "Enter" && target?.matches?.("button:not(.calc-key):focus-visible")) return;
       const cur = calcKeyRef.current;
       if (cur.mode === "time") {
         if (/^[0-9]$/.test(k)) { event.preventDefault(); cur.handleTimeAction({ type:"digit", d:k }); }
@@ -1056,7 +1089,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
 
 
   return (
-    <div className="calc-layout" style={{ display:"flex", flexDirection:"column", gap:"var(--calc-layout-gap, 10px)", height:"100%", minHeight:0, position:"relative", touchAction:"manipulation", fontFamily:"inherit", fontWeight:CALC_FONT_WEIGHT }}>
+    <div ref={layoutRef} className="calc-layout" style={{ display:"flex", flexDirection:"column", gap:"var(--calc-layout-gap, 10px)", height:"100%", minHeight:0, position:"relative", touchAction:"manipulation", fontFamily:"inherit", fontWeight:CALC_FONT_WEIGHT }}>
 
       {/* History overlay */}
       {showHistory && (
@@ -1127,11 +1160,11 @@ function AcTimeTab({mode,onModeChange,active=true}) {
           {displayToolbar}
 
       {/* Expression below the shared History/mode toolbar */}
-        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", minWidth:0 }}>
+        <div className="calc-expression" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", minWidth:0 }}>
           <div style={{ flex:1, minWidth:0, textAlign:"right", marginLeft:4 }}>
             {exprStr && (!calc.isResult || calc.tokens.length > 1) && (
               <div style={{ fontSize:17, color:TEXT_MUTED, whiteSpace:"normal", overflowWrap:"anywhere", wordBreak:"break-word", lineHeight:1.4, fontWeight:CALC_FONT_WEIGHT, maxWidth:"100%" }}>
-                {renderExpressionText(exprStr, {color:ACCENT_MUTED})}
+                {renderExpressionText(exprStr)}
               </div>
             )}
           </div>
@@ -1139,7 +1172,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
 
         </div>
         {/* Bottom row: current input, preview, or result */}
-        <div className="regular-readout" aria-live="polite" aria-atomic="true" style={{ textAlign:"right" }}>
+        <div className="calc-readout" aria-live="polite" aria-atomic="true" style={{ textAlign:"right" }}>
           {convertDisplay && (
             <div style={{ fontSize:28, color:TEXT_BLACK, fontWeight:CALC_FONT_WEIGHT }}>{renderExpressionText(convertDisplay, {fontSize:"0.6em"})}</div>
           )}
@@ -1160,7 +1193,7 @@ function AcTimeTab({mode,onModeChange,active=true}) {
           )}
           {/* After an operator: small gray preview */}
           {!calc.isResult && runningPreview && (
-            <div style={{ fontSize:17, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4, whiteSpace:"nowrap" }}>
+            <div style={{ fontSize:17, fontWeight:CALC_FONT_WEIGHT, color:TEXT_MUTED, lineHeight:1.4 }}>
               {renderCalcValue(runningPreview, { gap:4, negColor:"inherit" })}
             </div>
           )}
@@ -1211,12 +1244,21 @@ const FUEL_MASS_UNIT_STORAGE_KEY = "maintToolFuelMassUnit";
 
 // Density unit and fuel type are read-only here; they are changed in Menu → Setting (owner decision 2026-12-11).
 function FuelDensityTab({ massUnit, fuelType }) {
-  const [entry, setEntry] = useState({value:"", unit:massUnit});
+  const [entry, setEntry] = useState(()=>readKept(keptKey("fuel"), v=>typeof v.value==="string" && ["gcm3","kgm3","lbsgal"].includes(v.unit), {value:"", unit:massUnit}));
+  useKept(keptKey("fuel"), entry);
   const {massValue, lbsgal, error, density} = fuelDensityFields(entry.value, entry.unit, massUnit);
   const range = FUEL_TYPES[fuelType];
+  const keyboardHeight = useKeyboardHeight();
+  // On a wide iPhone or iPad the keyboard is tall enough to cover the lower card: scroll the edited card above it.
+  const reveal = () => {
+    const card = document.activeElement?.closest?.(".fuel-tab .section-card");
+    const covered = keyboardHeight && card ? card.getBoundingClientRect().bottom + 8 - (window.innerHeight - keyboardHeight) : 0;
+    if (covered > 0) card.closest(".tab-panel").scrollTop += covered;
+  };
+  useEffect(reveal, [keyboardHeight]);
   // Spec limits shown in each card's own unit.
   const rangeText = unit => unit === "kgm3" ? `${Math.round(range.min*1000)} ~ ${Math.round(range.max*1000)}`
-    : unit === "lbsgal" ? `${(range.min*FUEL_DENSITY_FACTOR).toFixed(2)} ~ ${(range.max*FUEL_DENSITY_FACTOR).toFixed(2)}`
+    : unit === "lbsgal" ? `${(Math.ceil(range.min*FUEL_DENSITY_FACTOR*100)/100).toFixed(2)} ~ ${(Math.floor(range.max*FUEL_DENSITY_FACTOR*100)/100).toFixed(2)}`
     : `${range.min.toFixed(3)} ~ ${range.max.toFixed(3)}`;
   const outside = density !== undefined && !error && !fuelInRange(density, fuelType);
   const densityCard = (metric, value) => {
@@ -1229,10 +1271,10 @@ function FuelDensityTab({ massUnit, fuelType }) {
         {/* The unit pill is the card's label; the number sits on the right. */}
         <div className={metric ? "section-bar fuel-bar" : "section-bar due fuel-bar"}>
           <span className="bar-value">{label}</span>
-          <span className={outside ? "fuel-bar-range is-out" : "fuel-bar-range"}>{outside && <Warning size={14} weight="fill" aria-hidden="true" />}{outside ? "LIMIT OVER" : "NORMAL"} : {rangeText(unit)}</span>
+          <span className={outside ? "fuel-bar-range is-out" : "fuel-bar-range"}>{outside && <Warning size={14} weight="fill" aria-hidden="true" />}{density == null || error ? "RANGE" : outside ? "OUTSIDE" : "IN RANGE"} : {rangeText(unit)}</span>
         </div>
         <div className="fuel-field-row">
-          <input className="fuel-input" id={id} inputMode="decimal" enterKeyHint="done"
+          <input className="fuel-input" id={id} inputMode="decimal" enterKeyHint="done" onFocus={reveal}
             aria-label={`Density in ${label}`} aria-invalid={!!error && editing}
             aria-describedby={error ? "fuel-error" : undefined}
             onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}
@@ -1243,8 +1285,8 @@ function FuelDensityTab({ massUnit, fuelType }) {
     );
   };
   return (
-    <div data-tour="fuel-card" style={{ marginTop:6 }}>
-      <p className="fuel-type-label">{range.label.toUpperCase()}</p>
+    <div className="fuel-tab" data-tour="fuel-card" style={{ marginTop:6, paddingBottom:keyboardHeight }}>
+      <p className="fuel-type-label">{range.label.toUpperCase()} · 15 °C</p>
       {densityCard(true, massValue)}
       <SectionConnector Icon={ArrowsDownUp} />
       {densityCard(false, lbsgal)}
@@ -1262,9 +1304,23 @@ const TABS=[
   {id:"fuel",   label:"Fuel"},
 ];
 const TAB_IDS = TABS.map(t=>t.id);
+const SIDE_TABS = TABS.filter(t=>t.id!=="actime");
+// Wide windows (unfolded foldables, iPad): Calc stays on one side, the other tabs share the other side.
+const SPLIT_QUERY = "(min-width: 680px) and (min-aspect-ratio: 4/5)"; // narrower columns clip dates; tall unfolded screens (iPhone Duo portrait) stay one page
+function useMedia(query) {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query), sync = () => setOn(m.matches);
+    sync(); m.addEventListener("change", sync);
+    return () => m.removeEventListener("change", sync);
+  }, [query]);
+  return on;
+}
 const SWIPE_THRESHOLD = 45;
 const MENU_EDGE_WIDTH = 32;
-const APP_VERSION = "1.0.10";
+const APP_VERSION = "1.0.4";
+// Per version: a browser tab left open over a web update must not load the old version's state.
+const keptKey = name => `aircraftTimer:${APP_VERSION}:${name}`;
 
 
 const GUIDE_STEPS = [
@@ -1278,15 +1334,6 @@ const GUIDE_STEPS = [
     desc: "Tap a badge to show or hide its clock. Tap the arrow to pick your local time zone.",
   },
   {
-    id: "calc-display",
-    tab: "actime",
-    target: "calc-display",
-    radius: 14,
-    pad: 6,
-    title: "Hours & Minutes",
-    desc: "Type 130 for 1:30. Minutes over 59 carry over: 175 becomes 2:15.",
-  },
-  {
     id: "calc-units",
     tab: "actime",
     target: "calc-units",
@@ -1294,6 +1341,16 @@ const GUIDE_STEPS = [
     pad: 6,
     title: "Time or Normal",
     desc: "TIME adds hours and minutes. NORMAL does regular math and units; × and ÷ come first. Tap the clock for history.",
+  },
+  {
+    id: "calc-display",
+    tab: "actime",
+    mode: "time", // the example is TIME input; first launch opens in NORMAL
+    target: "calc-display",
+    radius: 14,
+    pad: 6,
+    title: "Hours & Minutes",
+    desc: "Type 130 for 1:30. Minutes over 59 carry over: 175 becomes 2:15.",
   },
   {
     id: "mel-cats",
@@ -1346,6 +1403,9 @@ const GUIDE_KO = {
 const GUIDE_IS_KO = typeof navigator !== "undefined" && /^ko\b/i.test(navigator.languages?.[0] || navigator.language || "");
 const guideText = (item) => (GUIDE_IS_KO && GUIDE_KO[item.id] ? { ...item, desc: GUIDE_KO[item.id] } : item);
 
+// One sentence per line (.tour-desc is white-space:pre-line). No RegExp lookbehind: iOS before 16.4 throws on it and the first launch failed.
+const guideLines = (desc) => desc.replace(/\. /g, ".\n");
+
 function measureTourTarget(targetName, pad = 6) {
   if (typeof document === "undefined") return null;
   const nodes = [...document.querySelectorAll(`[data-tour="${targetName}"]`)];
@@ -1386,17 +1446,8 @@ function WatchPreview() {
 function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
   const [step, setStep] = useState(0);
   const bubbleRef = useRef(null);
-  const [bubbleHeight,setBubbleHeight] = useState(196);
-  React.useLayoutEffect(()=>{
-    const bubble=bubbleRef.current;
-    if(!open || !bubble)return;
-    bubble.querySelector("h2").focus({preventScroll:true});
-    const measure=()=>setBubbleHeight(Math.ceil(bubble.getBoundingClientRect().height));
-    measure();
-    const observer=new ResizeObserver(measure);
-    observer.observe(bubble);
-    return ()=>observer.disconnect();
-  },[open,step]);
+  // Announce each step to screen readers.
+  React.useLayoutEffect(()=>{ if(open) bubbleRef.current?.querySelector("h2")?.focus({preventScroll:true}); },[open,step]);
   const [rect, setRect] = useState(null);
   const onSkipRef = useRef(onSkip);
   onSkipRef.current = onSkip;
@@ -1415,16 +1466,11 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
 
   const current = guideText(GUIDE_STEPS[step] || GUIDE_STEPS[0]);
 
-  // iOS: dim the native band above the web view along with the page.
-  useEffect(() => {
-    if (!open || Capacitor.getPlatform() !== "ios") return;
-    Appearance.dim({ on: true }).catch(() => {});
-    return () => { Appearance.dim({ on: false }).catch(() => {}); };
-  }, [open]);
+  useNativeDim(open, 0.72, 0);
 
   useEffect(() => {
     if (!open) return;
-    onSwitchTabRef.current?.(current.tab);
+    onSwitchTabRef.current?.(current.tab, current.mode);
 
     const updateRect = () => {
       const measured = measureTourTarget(current.target, current.pad ?? 6);
@@ -1435,6 +1481,12 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
             measured.node.scrollIntoView({ block: "nearest", behavior: "smooth" });
           }
         }
+        // The card stays put, so the highlight ends above it when a tall target runs underneath.
+        const card = bubbleRef.current?.getBoundingClientRect();
+        if (card && measured.bottom > card.top - 10 && measured.right > card.left && measured.left < card.right) {
+          measured.bottom = card.top - 10;
+          measured.height = Math.max(24, measured.bottom - measured.top);
+        }
         setRect(measured);
       } else {
         setRect(null);
@@ -1444,13 +1496,17 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
     const rafId = window.requestAnimationFrame(updateRect);
     const t1 = window.setTimeout(updateRect, 220);
     const t2 = window.setTimeout(updateRect, 380);
-    window.addEventListener("resize", updateRect);
+    // Unfolding reports an in-between width first, so measure once more after it settles.
+    let settle;
+    const onResize = () => { updateRect(); window.clearTimeout(settle); settle = window.setTimeout(updateRect, 400); };
+    window.addEventListener("resize", onResize);
     window.addEventListener("scroll", updateRect, true);
     return () => {
+      window.clearTimeout(settle);
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
-      window.removeEventListener("resize", updateRect);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", updateRect, true);
     };
   }, [open, step, current.tab, current.target, current.pad]);
@@ -1459,29 +1515,6 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
 
   const isFirst = step === 0;
   const isLast = step === GUIDE_STEPS.length - 1;
-  const vw = typeof window !== "undefined" ? window.innerWidth : 390;
-  const vh = typeof window !== "undefined" ? window.innerHeight : 844;
-  const bubbleWidth = Math.min(336, vw - 24);
-  const estimatedBubbleHeight = bubbleHeight;
-
-  let bubbleLeft = Math.round((vw - bubbleWidth) / 2);
-  let bubbleTop = Math.round((vh - estimatedBubbleHeight) / 2);
-  let placeBelow = true;
-  let arrowLeft = Math.round(bubbleWidth / 2 - 6);
-
-  if (rect) {
-    const spaceBelow = vh - rect.bottom - 18;
-    const spaceAbove = rect.top - 18;
-    placeBelow = spaceBelow >= estimatedBubbleHeight || spaceBelow >= spaceAbove;
-    const rawTop = placeBelow
-      ? rect.bottom + 14
-      : Math.max(12, rect.top - estimatedBubbleHeight - 14);
-    bubbleTop = Math.max(12, Math.min(vh - estimatedBubbleHeight - 12, Math.round(rawTop)));
-    // The bubble stays centred on screen; only the arrow follows the target.
-    const targetCenterX = rect.left + rect.width / 2;
-    arrowLeft = Math.max(16, Math.min(bubbleWidth - 28, Math.round(targetCenterX - bubbleLeft - 6)));
-  }
-
   return (
     <div className="tour-root" role="dialog" aria-modal="true" aria-labelledby="tour-step-title">
       <div className="tour-blocker" />
@@ -1501,19 +1534,8 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.72)", zIndex: 720 }} />
       )}
 
-      <div
-        key={current.id} ref={bubbleRef}
-        className="tour-bubble"
-        style={{ top: bubbleTop, left: bubbleLeft, width: bubbleWidth }}
-      >
-        {rect && (
-          <span
-            className={`tour-arrow ${placeBelow ? "up" : "down"}`}
-            style={{ left: arrowLeft }}
-            aria-hidden="true"
-          />
-        )}
-
+      {/* Fixed place and height for every step: Next, Back and Skip never move under the finger, only the highlight does. */}
+      <div ref={bubbleRef} className="tour-bubble">
         <div className="tour-bubble-body">
           <div className="tour-topbar">
             <span className="tour-step-pill">{step + 1}/{GUIDE_STEPS.length}</span>
@@ -1527,9 +1549,18 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
             </button>
           </div>
 
-          <h2 tabIndex={-1} id="tour-step-title" className="tour-title">{current.title}</h2>
-          {/* One sentence per line. */}
-          <p className="tour-desc">{current.desc.split(/(?<=\.)\s+/).map((line, i) => <React.Fragment key={i}>{i > 0 && <br />}{line}</React.Fragment>)}</p>
+          {/* All steps share one grid cell, so the tallest text sets the height. One sentence per line. */}
+          <div className="tour-texts">
+            {GUIDE_STEPS.map(guideText).map((item) => item.id === current.id
+              ? <div key={item.id} className="tour-text is-current">
+                  <h2 tabIndex={-1} id="tour-step-title" className="tour-title">{item.title}</h2>
+                  <p className="tour-desc">{guideLines(item.desc)}</p>
+                </div>
+              : <div key={item.id} className="tour-text" aria-hidden="true">
+                  <div className="tour-title">{item.title}</div>
+                  <p className="tour-desc">{guideLines(item.desc)}</p>
+                </div>)}
+          </div>
 
           <div className="tour-controls">
             <div className="tour-dots" role="group" aria-label="Guide steps">
@@ -1570,9 +1601,14 @@ function OnboardingGuide({ open, onSwitchTab, onSkip, onComplete }) {
   );
 }
 
+// Korean devices open the Korean help first; each version links to the other.
+const SUPPORT_PAGE = GUIDE_IS_KO ? "support-ko.html" : "support.html";
 // Only bundled documents are mounted. Keep the app and drawer alive beneath them.
-const aboutPages = { "support.html":supportPage, "privacy.html":privacyPage, "terms.html":termsPage };
+const aboutPages = { "support.html":supportPage, "support-ko.html":supportKoPage, "privacy.html":privacyPage, "terms.html":termsPage };
+// iOS 15.0-15.3 has no <dialog>: links then open the bundled page itself, which has its own way back.
+const HAS_DIALOG = typeof HTMLDialogElement !== "undefined" && "showModal" in HTMLDialogElement.prototype;
 function openDocument(event, push) {
+  if (!HAS_DIALOG) return;
   const href = event.target.closest("a")?.getAttribute("href");
   if (!Object.prototype.hasOwnProperty.call(aboutPages, href) || event.metaKey || event.ctrlKey || event.shiftKey) return;
   event.preventDefault();
@@ -1589,7 +1625,7 @@ function AboutPage({ page, push, pop }) {
   useEffect(() => {
     const dialog = ref.current;
     const previous = document.activeElement;
-    const main = new DOMParser().parseFromString(aboutPages[page === "watch" ? "support.html" : page], "text/html").querySelector("main");
+    const main = new DOMParser().parseFromString(aboutPages[page === "watch" ? SUPPORT_PAGE : page], "text/html").querySelector("main");
     if (page === "watch") {
       const section = main.querySelector("#apple-watch");
       const title = document.createElement("h1");
@@ -1597,9 +1633,11 @@ function AboutPage({ page, push, pop }) {
       section.querySelector("h2").replaceWith(title);
       main.replaceChildren(main.querySelector(".back-nav"),section);
     }
+    if (Capacitor.getPlatform() === "android") main.querySelectorAll("[data-ios]").forEach(el => el.remove());
     const back = main.querySelector(".back-nav a");
     back.textContent = "← Back";
     back.addEventListener("click", e=>{e.preventDefault(); close();});
+    dialog.lang = main.ownerDocument.documentElement.lang;
     dialog.replaceChildren(main);
     dialog.setAttribute("aria-label", main.querySelector("h1").textContent);
     dialog.showModal();
@@ -1621,8 +1659,29 @@ const DATE_BASIS_KEY = "aircraftTimeDateBasis";
 const THEME_KEY = "aircraftTimeTheme";
 // iOS: native override so the status bar text and the band above the web view match the chosen theme (SceneDelegate.swift AppearancePlugin).
 const Appearance = registerPlugin("Appearance");
+// iOS: the bands outside the web view (status bar, iPhone Duo's clock side) take the same shade as the page under a scrim.
+// alpha and shade (grey level) are those of the scrim's CSS colour.
+// sideOnly: only a band beside the page (iPhone Duo); the menu drawer would look cut off under a dark status bar.
+function useNativeDim(on, alpha, shade, sideOnly = false) {
+  useEffect(() => {
+    if (!on || Capacitor.getPlatform() !== "ios") return;
+    Appearance.dim({ alpha, shade, sideOnly }).catch(() => {});
+    return () => { Appearance.dim({ alpha: 0, shade: 0 }).catch(() => {}); };
+  }, [on, alpha, shade, sideOnly]);
+}
 // iOS only: shares the date basis, local time zone and NEF·MOI settings with the Apple Watch app.
 const WatchSync = registerPlugin("WatchSync");
+// iOS only: Apple's rating prompt, shown rarely (src/review-prompt.js rules). Called after a finished calculation.
+const Review = registerPlugin("Review");
+function readReview() { try { return JSON.parse(readStorage(REVIEW_KEY)); } catch { return null; } }
+function noteAppUse() { writeStorage(REVIEW_KEY, JSON.stringify(recordUse(readReview(), Date.now()))); }
+function maybeAskForReview() {
+  if (Capacitor.getPlatform() !== "ios") return;
+  const state = recordUse(readReview(), Date.now());
+  if (!shouldAsk(state, Date.now(), APP_VERSION)) return;
+  writeStorage(REVIEW_KEY, JSON.stringify({ ...state, asked: APP_VERSION }));
+  setTimeout(() => Review.request().catch(() => {}), 800);
+}
 function SupportRowContent({ Icon, label }) {
   return (
     <>
@@ -1636,7 +1695,7 @@ function SupportRowContent({ Icon, label }) {
 function AboutList({ onSendFeedback, push }) {
   return (
     <div className="setting-group-list drawer-about-list" onClick={event=>openDocument(event,push)}>
-      <a href="support.html"><SupportRowContent Icon={Question} label="Support" /></a>
+      <a href={SUPPORT_PAGE}><SupportRowContent Icon={Question} label="Support" /></a>
       <a href="privacy.html"><SupportRowContent Icon={LockSimple} label="Privacy policy" /></a>
       <a href="terms.html"><SupportRowContent Icon={FileText} label="Terms of use" /></a>
       <button type="button" onClick={onSendFeedback}><SupportRowContent Icon={EnvelopeSimple} label="Feedback" /></button>
@@ -1667,8 +1726,9 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
   const [watchCard, setWatchCard] = useState(false);
   useEffect(() => {
     if (!open || Capacitor.getPlatform() !== "ios") return;
-    WatchSync.status().then(s => setWatchCard(s.paired && !s.installed)).catch(() => setWatchCard(false));
+    WatchSync.status().then(s => setWatchCard(HAS_DIALOG && s.paired && !s.installed)).catch(() => setWatchCard(false));
   }, [open]);
+  useNativeDim(open, 0.4, 25, true);
   const push = page => setPages(stack => {
     const previous = stack.indexOf(page);
     return previous < 0 ? [...stack, page] : stack.slice(0, previous + 1);
@@ -1678,7 +1738,8 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
   // subKind keeps the last page so its content stays while it slides out.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subKind, setSubKind] = useState("settings");
-  const openSub = kind => { setSubKind(kind); setSettingsOpen(true); };
+  const opener = useRef(null);
+  const openSub = (kind, button) => { opener.current = button; setSubKind(kind); setSettingsOpen(true); };
   const settingsBackRef = useRef(null);
   useEffect(() => { if (open) setSettingsOpen(false); }, [open]);
   // Swipe right on the Settings page goes back to the menu. Like an iOS back swipe, the page follows the finger and the menu
@@ -1695,14 +1756,15 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
   const subpageTouch = {
     onTouchStart: e => {
       e.stopPropagation();
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) return subpageTouch.onTouchCancel(e);
       const t = e.touches[0];
       subDrag.current = { x: t.clientX, y: t.clientY, locked: false, vx: 0, lastX: t.clientX, lastT: e.timeStamp };
     },
     onTouchMove: e => {
       e.stopPropagation();
       const d = subDrag.current;
-      if (!d || e.touches.length !== 1) return;
+      if (e.touches.length !== 1) return subpageTouch.onTouchCancel(e);
+      if (!d) return;
       const t = e.touches[0], dx = t.clientX - d.x, dy = t.clientY - d.y;
       if (!d.locked) {
         if ((Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) || dx < -6) { subDrag.current = null; return; }
@@ -1725,8 +1787,16 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
       if (back) setSettingsOpen(false);
     },
   };
-  subpageTouch.onTouchCancel = subpageTouch.onTouchEnd;
-  useEffect(() => { if (settingsOpen) settingsBackRef.current?.focus({ preventScroll:true }); }, [settingsOpen]);
+  subpageTouch.onTouchCancel = e => {
+    e.stopPropagation();
+    if (subDrag.current?.locked) setSubOffset(null, true);
+    subDrag.current = null;
+  };
+  useEffect(() => {
+    if (settingsOpen) settingsBackRef.current?.focus({ preventScroll:true });
+    else if (open) opener.current?.focus({ preventScroll:true });
+    if (!open || !settingsOpen) opener.current = null;
+  }, [settingsOpen, open]);
 
   const closeButtonRef = useRef(null);
   onCloseRef.current = onClose;
@@ -1753,10 +1823,11 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
       if (drawer.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        onCloseRef.current?.();
+        if (subpageRef.current?.classList.contains("open")) setSettingsOpen(false);
+        else onCloseRef.current?.();
         return;
       }
-      trapTabFocus(event, drawer, "button:not([disabled]), a[href], input");
+      trapTabFocus(event, subpageRef.current?.classList.contains("open") ? subpageRef.current : drawer, "button:not([disabled]), a[href], input");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -1840,7 +1911,7 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
           </button>}
           <section className="drawer-settings" aria-label="Setting and about">
             {[["settings", "Setting", GearSix], ["about", "About", Info]].map(([kind, label, Icon]) => (
-              <button key={kind} type="button" className="drawer-nav-item" onClick={()=>openSub(kind)} aria-haspopup="true">
+              <button key={kind} type="button" className="drawer-nav-item" onClick={e=>openSub(kind, e.currentTarget)} aria-haspopup="true">
                 <span className="drawer-nav-icon"><Icon size={18} /></span>
                 <strong className="drawer-nav-title">{label}</strong>
                 <span className="drawer-support-chevron"><CaretRight size={13} weight="bold" /></span>
@@ -1880,11 +1951,14 @@ function SideMenu({ open, onClose, activeTab, onSelectTab, moiLabel, moiDays, ba
 }
 
 function App() {
-  const [tab,setTab]=useState("actime");
+  const [tab,setTab]=useStoredState("aircraftTimeLastTab", v=>TAB_IDS.includes(v)?v:"actime"); // reopen on the last tab used
+  const split = useMedia(SPLIT_QUERY);
+  const [sideTab, setSideTab] = useState(() => tab==="actime" ? "mel" : tab); // the tab shown beside Calc
   const [calcMode,setCalcMode]=useStoredState("aircraftTimeCalcMode", v=>v==="time"?"time":"multi"); // default NORMAL; the last mode used is kept
   const [menuOpen,setMenuOpen]=useState(false);
   const [onboardingState, setOnboardingState] = useState(readOnboardingStateSync);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [guideMode, setGuideMode] = useState(null); // the guide shows TIME for one step without changing the saved mode
   const onboardingRef = useRef(onboardingState);
   onboardingRef.current = onboardingState;
   const [slideDir,setSlideDir]=useState(0);
@@ -1892,10 +1966,36 @@ function App() {
   const [tzActive,setTzActive]=useState({UTC:true,KST:true});
   const [basis,setBasis]=useStoredState(DATE_BASIS_KEY, v=>v==="LOCAL"?"LOCAL":"UTC");
   const [massUnit,setMassUnit]=useStoredState(FUEL_MASS_UNIT_STORAGE_KEY, v=>v==="kgm3"?"kgm3":"gcm3");
-  const [fuelType,setFuelType]=useStoredState("aircraftTimeFuelType", v => FUEL_TYPES[v] ? v : "jeta");
+  const [fuelType,setFuelType]=useStoredState("aircraftTimeFuelType", v => Object.prototype.hasOwnProperty.call(FUEL_TYPES, v) ? v : "jeta");
   const [theme,storeTheme]=useStoredState(THEME_KEY, t=>t==="auto"||t==="dark"?t:"light"); // first install: light
   const setTheme=next=>{ storeTheme(next); window.applyTheme?.(); };
   useEffect(()=>{ if (Capacitor.getPlatform()==="ios") Appearance.set({ style:theme }).catch(()=>{}); },[theme]);
+  useEffect(()=>{ noteAppUse(); },[]);
+  // Android Back: close the top layer, or put the app in the background (a calculation in progress stays).
+  useEffect(()=>{
+    if (Capacitor.getPlatform()!=="android") return;
+    const sub=NativeApp.addListener("backButton",()=>{ if (!closeTopLayer()) NativeApp.minimizeApp(); });
+    return ()=>{ sub.then(h=>h.remove()).catch(()=>{}); };
+  },[]);
+  // Long-press on the app icon: MEL, NEF·MOI or Fuel. Both platforms hand the choice over as an app URL
+  // (iOS SceneDelegate.swift, Android res/xml/shortcuts.xml). It can only switch tabs.
+  const openShortcut = useRef(null);
+  openShortcut.current = url => {
+    // t = when it was pressed (iOS). iOS reloads the page when it reclaims a background app's memory and then reports
+    // the old launch URL again; a press older than a minute must not override the last tab.
+    const [, id, t] = /^aircrafttimer:\/\/(mel|moi|fuel)\/?(?:\?t=(\d+))?$/.exec(url || "") || [];
+    if (!id || guideOpen || (t && Date.now() - t > 60000)) return;
+    switchTab(id, 0);
+    // Sheets, About pages and the menu close one by one: each needs a render before the next one is on top.
+    const peel = n => { if (n && closeTopLayer()) setTimeout(peel, 50, n - 1); };
+    peel(20);
+  };
+  useEffect(()=>{
+    if (!Capacitor.isNativePlatform()) return;
+    const sub=NativeApp.addListener("appUrlOpen",({ url })=>openShortcut.current(url));
+    NativeApp.getLaunchUrl().then(launch=>openShortcut.current(launch?.url)).catch(()=>{});
+    return ()=>{ sub.then(h=>h.remove()).catch(()=>{}); };
+  },[]);
   // Android draws edge-to-edge: the page paints behind the status bar, so only its icon colour needs to follow the theme (system changes too when on Auto).
   useEffect(()=>{
     if (Capacitor.getPlatform()!=="android") return;
@@ -1906,13 +2006,13 @@ function App() {
     return ()=>media.removeEventListener?.("change",sync);
   },[theme]);
   const [tzSelection,setTzSelection]=useState(getSavedTzSelection);
-  const [deviceZone,setDeviceZone]=useState(()=>resolveLocalZone("auto"));
+  const [deviceZone,setDeviceZone]=useState(deviceZoneOrUtc);
   const [,setCalendarMinute]=useState(()=>Math.floor(Date.now()/60000));
   const selectedTz = resolveLocalZone(tzSelection, deviceZone);
 
   useEffect(()=>{
     const refreshZone = () => {
-      setDeviceZone(resolveLocalZone("auto"));
+      setDeviceZone(deviceZoneOrUtc());
       setCalendarMinute(Math.floor(Date.now()/60000));
     };
     const interval = setInterval(refreshZone, 1000);
@@ -1926,8 +2026,18 @@ function App() {
   },[]);
   const [moiConfig,setMoiConfig]=useState(DEFAULT_CALCULATOR_SETTINGS);
   const [renamingMoi,setRenamingMoi]=useState(false);
-  useEffect(()=>{ let mounted=true; localStore.calculatorSettings.get().then(saved=>{ if(mounted) setMoiConfig(calculatorSettings(saved)); }); return()=>{mounted=false;}; },[]);
-  const saveMoiConfig=next=>{ const clean=calculatorSettings(next); setMoiConfig(clean); localStore.calculatorSettings.set(clean).catch(()=>{}); };
+  const [settingsReady, setSettingsReady] = useState(false);
+  const editedMoi = useRef(false);
+  useEffect(() => {
+    let mounted = true;
+    localStore.calculatorSettings.get().then(saved => {
+      if (!mounted || editedMoi.current) return;
+      setMoiConfig(calculatorSettings(saved));
+      setSettingsReady(true);
+    });
+    return () => { mounted = false; };
+  }, []);
+  const saveMoiConfig=next=>{ const clean=calculatorSettings(next); editedMoi.current=true; setMoiConfig(clean); setSettingsReady(true); localStore.calculatorSettings.set(clean).catch(()=>{}); };
   const moiTabLabel=moiConfig.nefMoiName;
   const swipeRef = useRef({});
   // Long-press (500 ms, <=10px drift) on the NEF·MOI tab opens RENAME; the click that follows must not switch tabs.
@@ -1944,9 +2054,13 @@ function App() {
   };
   const tzOffset = liveTz(findTz(selectedTz));
   useEffect(() => {
-    if (Capacitor.getPlatform() !== "ios") return;
-    WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays ?? -1, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit, fuelType }).catch(() => {});
-  }, [basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit, fuelType]);
+    if (!settingsReady || Capacitor.getPlatform() !== "ios") return;
+    const sendSettings = () => WatchSync.update({ basis, tz: tzSelection, tzLabel: tzOffset.label, nefMoiDays: moiConfig.nefMoiDays ?? -1, nefMoiName: moiConfig.nefMoiName, densityUnit: massUnit, fuelType }).catch(() => {});
+    sendSettings();
+    const resume = () => { if (!document.hidden) sendSettings(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [settingsReady, basis, tzSelection, tzOffset.label, moiConfig.nefMoiDays, moiConfig.nefMoiName, massUnit, fuelType]);
 
   useEffect(() => {
     let mounted = true;
@@ -1973,6 +2087,7 @@ function App() {
 
   const dismissGuide = async ({ skipped }) => {
     setGuideOpen(false);
+    setGuideMode(null);
     switchTab("actime");
     requestAnimationFrame(()=>document.querySelector(".h-tabs [aria-current]")?.focus({preventScroll:true}));
     const nextState = recordOnboardingDismissal(onboardingRef.current, { skipped });
@@ -1992,12 +2107,13 @@ function App() {
   }, [tzSelection]);
 
   const switchTab = (nextTab, forcedDir = null) => {
-    if (nextTab === tab) return;
+    if (nextTab === tab) return; // split: panels swap in place, only the one-page layout slides
     const cur = TAB_IDS.indexOf(tab);
     const next = TAB_IDS.indexOf(nextTab);
     setSlideDir(forcedDir ?? (next > cur ? 1 : -1));
 
     setTab(nextTab);
+    if (nextTab !== "actime") setSideTab(nextTab);
   };
 
   const handleTouchStart = (e) => {
@@ -2020,8 +2136,10 @@ function App() {
     const dy = e.changedTouches[0].clientY - s.y;
     // Horizontal swipe: movement must be wider than vertical and at least 45px.
     if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > SWIPE_THRESHOLD) {
-      const cur = TAB_IDS.indexOf(tab);
-      if (dx < 0 && cur < TAB_IDS.length - 1) {
+      const cur = split ? 0 : TAB_IDS.indexOf(tab);
+      if (split) {
+        if (dx > 0 && s.fromMenuEdge) setMenuOpen(true);
+      } else if (dx < 0 && cur < TAB_IDS.length - 1) {
         switchTab(TAB_IDS[cur + 1], 1);
       } else if (dx > 0 && cur > 0) {
         switchTab(TAB_IDS[cur - 1], -1);
@@ -2040,7 +2158,7 @@ function App() {
       <SideMenu
         open={menuOpen}
         onClose={()=>setMenuOpen(false)}
-        activeTab={tab}
+        activeTab={split ? sideTab : tab}
         onSelectTab={(nextTab)=>switchTab(nextTab)}
         moiLabel={moiTabLabel}
         moiDays={moiConfig.nefMoiDays}
@@ -2053,12 +2171,14 @@ function App() {
         fuelType={fuelType}
         setFuelType={setFuelType}
       />
+      <AppBoundary onError={() => dismissGuide({ skipped: true })}>
       <OnboardingGuide
         open={guideOpen}
-        onSwitchTab={(nextTab) => switchTab(nextTab)}
+        onSwitchTab={(nextTab, mode) => { switchTab(nextTab); setGuideMode(mode || null); }}
         onSkip={() => dismissGuide({ skipped: true })}
         onComplete={() => dismissGuide({ skipped: false })}
       />
+      </AppBoundary>
       <div
         className="app-shell"
         inert={menuOpen || guideOpen ? "" : undefined}
@@ -2067,13 +2187,14 @@ function App() {
         onTouchEnd={handleTouchEnd}
         style={{ height:"var(--app-height, 100dvh)", paddingTop:"env(safe-area-inset-top)", paddingBottom:"env(safe-area-inset-bottom)", paddingLeft:"env(safe-area-inset-left)", paddingRight:"env(safe-area-inset-right)", background:PAGE_BG, fontFamily:"inherit", display:"flex", flexDirection:"column", overflow:"hidden", touchAction:"pan-y", transform:"translate3d(0, 0, 0)", transition:"transform 180ms ease-out", willChange:"transform" }}>
         <Header tzActive={tzActive} setTzActive={setTzActive} selectedTz={selectedTz} tzSelection={tzSelection} setTzSelection={setTzSelection} onTitleClick={()=>switchTab("actime")} onMenuClick={()=>setMenuOpen(true)} menuOpen={menuOpen} />
-        <div style={{ flexShrink:0, width:"100%", maxWidth:520, margin:"0 auto", padding:"12px 14px 0", boxSizing:"border-box" }}>
+        <div className={split ? "tab-area is-split" : "tab-area"}>
+        <div className="tab-nav" style={{ flexShrink:0, width:"100%", maxWidth:520, margin:"0 auto", padding:"12px 14px 0", boxSizing:"border-box" }}>
         <nav aria-label="Calculators" className="h-tabs" style={{ display:"flex", gap:2, background:APP_BLUE_BG, borderRadius:999, padding:3 }}>
-          {TABS.map(({id,label})=>{
-            const active=tab===id;
+          {(split ? SIDE_TABS : TABS).map(({id,label})=>{
+            const active=(split ? sideTab : tab)===id;
             const displayLabel=id==="moi"?moiTabLabel:label;
             return (
-              <button key={id} className="tab-btn" {...tabPress(id)} onClick={()=>{ if(id==="moi" && pressRef.current.fired){ pressRef.current.fired=false; return; } switchTab(id); }} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:19, cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
+              <button key={id} className="tab-btn" {...tabPress(id)} onClick={()=>{ if(id==="moi" && pressRef.current.fired){ pressRef.current.fired=false; return; } switchTab(id); }} aria-current={active?"page":undefined} style={{ flex:1, minWidth:0, minHeight:44, padding:"0 4px", background:active?"var(--ink-fill)":"transparent", border:"none", borderRadius:999, boxShadow:active?"0 2px 6px rgba(0,0,0,0.18)":"none", color:active?ON_FILL:TEXT_MUTED, fontWeight:active?700:500, fontSize:"clamp(14px, 4.9vw, 19px)", cursor:"pointer", transition:"background 0.15s, color 0.15s", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", fontFamily:"inherit" }}>
                 {displayLabel}
               </button>
             );
@@ -2081,19 +2202,20 @@ function App() {
         </nav>
         </div>
         {TABS.map(({id,label})=><section
-          key={id} hidden={tab!==id} aria-label={id==="moi" ? moiTabLabel : label}
-          className="tab-panel"
+          key={id} hidden={split ? !(id==="actime" || id===sideTab) : tab!==id} aria-label={id==="moi" ? moiTabLabel : label}
+          className={id==="actime" ? "tab-panel calc-panel" : "tab-panel side-panel"}
           onPointerDown={event=>{
             if(event.target.closest("input, textarea, select, button, a, [contenteditable='true']"))return;
             dismissKeyboard();
           }}
-          style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
+          style={{ flex:"1 1 auto", minHeight:0, width:"100%", padding:id==="actime"?"14px 14px 10px":"14px 14px 20px", maxWidth:520, margin:"0 auto", overflowX:"hidden", overflowY:"auto", WebkitOverflowScrolling:"touch", animation: split || slideDir===0 ? "none" : `${slideDir>0?"tabSlideFromRight":"tabSlideFromLeft"} 180ms ease-out` }}
         >
           {id==="mel"    && <MelTab    basis={basis} tzOffset={tzOffset} />}
           {id==="fuel"   && <FuelDensityTab massUnit={massUnit} fuelType={fuelType} />}
           {id==="moi"    && <MoiNefTab basis={basis} tzOffset={tzOffset} config={moiConfig} onConfigChange={saveMoiConfig} />}
-          {id==="actime" && <AcTimeTab active={tab==="actime" && !menuOpen && !guideOpen} mode={calcMode} onModeChange={setCalcMode} />}
+          {id==="actime" && <AcTimeTab active={(split || tab==="actime") && !menuOpen && !guideOpen} mode={guideMode || calcMode} onModeChange={setCalcMode} />}
         </section>)}
+        </div>
       </div>
     </>
   );
@@ -2101,7 +2223,9 @@ function App() {
 class AppBoundary extends React.Component {
   state = { failed:false };
   static getDerivedStateFromError() { return { failed:true }; }
+  componentDidCatch() { this.props.onError?.(); }
   render() {
+    if (this.state.failed && this.props.onError) return null; // an optional part (the guide): leave it out, keep the app
     if (this.state.failed) return <div role="alert" style={{padding:28,background:PAGE_BG,color:TEXT_BLACK,height:"100%"}}><h1>Aircraft Timer</h1><p>Unable to display this screen. Your saved data has not been cleared.</p><button onClick={()=>location.reload()}>Retry / 다시 시도</button></div>;
     return this.props.children;
   }

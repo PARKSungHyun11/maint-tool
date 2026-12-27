@@ -2,4 +2,10 @@
 <resources>
     <!-- Page background, same as the page-bg CSS variable in index.html; values-night holds the dark one. -->
     <color name="page_background">#F4F4F2</color>
+    <bool name="light_system_bars">true</bool>
+    <!-- Home screen clock widget -->
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_text">#303033</color>
+    <color name="widget_muted">#66666A</color>
+    <color name="widget_accent">#B8440F</color>
 </resources>

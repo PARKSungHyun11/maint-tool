@@ -7,7 +7,7 @@ export function validCalcHistory(value) {
     if (!item || typeof item !== 'object') continue;
     if (!Number.isFinite(item.ts) || !Number.isFinite(new Date(item.ts).getTime())) continue;
     if (typeof item.expr !== 'string' || typeof item.result !== 'string') continue;
-    if (!item.expr || !item.result || item.expr.length > 500 || item.result.length > 500) continue;
+    if (!item.expr || !item.result || item.expr.length > 5000 || item.result.length > 500) continue;
     const record = { ts: item.ts, expr: item.expr, result: item.result };
     if (item.kind === 'convert' || item.kind === 'calc') record.kind = item.kind;
     out.push(record);

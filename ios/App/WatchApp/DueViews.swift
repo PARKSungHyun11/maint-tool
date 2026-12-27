@@ -2,6 +2,9 @@ import SwiftUI
 import WatchKit
 import WatchCore
 
+// Leave the bottom page indicator clear on the shorter SE and 42 mm displays.
+private var compactDue: Bool { WKInterfaceDevice.current().screenBounds.height <= 223 }
+
 /// START row shared by MEL and NEF·MOI. nil = TODAY (not saved, like the iPhone).
 struct StartDateButton: View {
     @Binding var custom: CivilDate?
@@ -13,19 +16,20 @@ struct StartDateButton: View {
 
     var body: some View {
         Button { picked = start; picking = true } label: {
-            // The date lines up with the row dates; START sits as far in from the pill's left end as the
-            // text sits from its top and bottom (about 12pt).
+            // Keep START and due dates aligned.
             // "START ›" says the date can be changed.
             HStack(spacing: 3) {
-                Text("START").padding(.leading, 4)
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
-                Spacer()
-                Text(DueDate.format(start))
+                HStack(spacing: 2) {
+                    Text("START").lineLimit(1).minimumScaleFactor(0.70)
+                    Image(systemName: "chevron.right").font(.system(size: watchSize(12), weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+                }
+                .frame(width: watchSize(51), alignment: .leading)
+                dateColumn(DueDate.format(start))
             }
-                .padding(.horizontal, 8)
-                .font(.system(size: 14, weight: .medium).monospacedDigit())
+                .padding(.horizontal, compactDue ? 9 : 12)
+                .font(.system(size: watchSize(15), weight: .medium).monospacedDigit())
                 .foregroundStyle(.white)
-                .frame(minHeight: 34)
+                .frame(minHeight: compactDue ? 31 : 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -36,7 +40,8 @@ struct StartDateButton: View {
                 // TODAY rolls the wheels back to today first, then closes once they have settled.
                 SheetActions(secondary: "TODAY", secondaryDelay: picked == today ? 0 : 0.45,
                              onSecondary: { withAnimation(.easeInOut(duration: 0.35)) { picked = today }; custom = nil },
-                             onSet: { custom = picked }, close: { picking = false })
+                             // Today's date stays TODAY; fixed, it would silently be yesterday after midnight.
+                             onSet: { custom = picked == today ? nil : picked }, close: { picking = false })
             }
             .toolbar(.hidden, for: .navigationBar)
         }
@@ -79,7 +84,7 @@ struct CrownWheel: View {
     @State private var crown: Double     // wheel position in rows
     @State private var raw: Double       // Crown value: `crownScale` per row, so the Crown turns slowly
     @State private var dragFrom: Double?
-    private let rowH: CGFloat = 16
+    private let rowH: CGFloat = watchSize(20)
     private static let crownScale = 5.0  // Crown units per row: bigger = slower wheel
 
     init(range: ClosedRange<Int>, value: Int, label: @escaping (Int) -> String, focus: FocusState<Int?>.Binding, id: Int,
@@ -98,8 +103,8 @@ struct CrownWheel: View {
                 ForEach(max(range.lowerBound, near - 8)...min(range.upperBound, near + 8), id: \.self) { i in
                     // Size and brightness follow the distance to the centre line, so rows glide instead of jumping.
                     let t = max(0, 1 - abs(Double(i) - crown))
-                    Text(label(i))
-                        .font(.system(size: 16, weight: .semibold).monospacedDigit())
+                    Text(label(i)).lineLimit(1).minimumScaleFactor(0.8)
+                        .font(.system(size: watchSize(17), weight: .semibold).monospacedDigit())
                         .scaleEffect(0.875 + 0.125 * t)
                         .foregroundStyle(Color.white.opacity(0.5 + 0.5 * t))
                         .offset(y: CGFloat(Double(i) - crown) * rowH)
@@ -112,7 +117,7 @@ struct CrownWheel: View {
         .focusable().focusEffectDisabled().focused(focus, equals: id)
         // The wheel follows the Crown's continuous offset, then settles on the nearest row when the Crown stops.
         .digitalCrownRotation(detent: $raw, from: lo * Self.crownScale, through: hi * Self.crownScale, by: Self.crownScale,
-                              sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: false,
+                              sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: false,
                               onChange: { e in
                                   // A short interactive spring fills in between Crown events, so the rows glide.
                                   guard dragFrom == nil else { return }
@@ -143,7 +148,7 @@ struct CrownWheel: View {
                 withAnimation(.easeInOut(duration: 0.35)) { crown = Double(v) }
             }
         }
-        .accessibilityElement().accessibilityLabel(label(value))
+        .accessibilityElement().accessibilityLabel(["Day", "Month", "Year"][id]).accessibilityValue(label(value))
         .accessibilityAdjustableAction { dir in
             let v = value + (dir == .increment ? 1 : -1)
             if range.contains(v) { onChange(v) }
@@ -163,16 +168,16 @@ struct DaysPicker: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(title).font(.system(size: 15)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: watchSize(16))).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 // Box dial like the date wheel: the Crown turns the number only.
-                Text("\(shown)").font(.system(size: 31, weight: .medium).monospacedDigit())
+                Text(String(shown)).lineLimit(1).minimumScaleFactor(0.65).font(.system(size: watchSize(32), weight: .medium).monospacedDigit())
                     .frame(minWidth: 64).padding(.vertical, 2)
                     .background(Color.keyGray.opacity(0.6))
                     .dialBox(focused: focused, idle: .white)
                     .focusable().focused($focused)
                     .digitalCrownRotation($value, from: 0, through: 9999 * Self.crownScale, sensitivity: .high, isContinuous: false)
-                Text("days").font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                Text("days").font(.system(size: watchSize(17), weight: .medium)).foregroundStyle(.secondary)
             }
             SheetActions(secondary: "CLEAR", onSecondary: { days = nil }, onSet: { days = shown }, close: { dismiss() })
         }
@@ -189,6 +194,7 @@ struct DueScreen<Rows: View>: View {
     @ViewBuilder let rows: (CivilDate) -> Rows
     @EnvironmentObject private var settings: WatchSettings
     @State private var custom: CivilDate?
+    @State private var utcFrame = CGRect.zero
 
     var body: some View {
         TimelineView(.everyMinute) { _ in
@@ -196,12 +202,12 @@ struct DueScreen<Rows: View>: View {
             let content = VStack(spacing: 0) {
                 // One card: UTC/LOCAL tabs on top, START below.
                 VStack(spacing: 0) {
-                    BasisHeader()
+                    BasisHeader(utcFrame: $utcFrame)
                     StartDateButton(custom: $custom, start: start, today: DueDate.today(in: settings.basisZone))
                 }
                 .background(Color.accentOrange.opacity(0.32))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .padding(.bottom, 6)
+                .padding(.bottom, compactDue ? 3 : 6)
                 rows(start)
             }
             .padding(.horizontal, 2)  // pills run to this edge, so the time-basis pill and START share their outer line
@@ -211,12 +217,24 @@ struct DueScreen<Rows: View>: View {
             }
             .padding(.top, -16)  // pull the pill and START up into the empty band under the title row
         }
-        .screenTitle(title)
+        .screenTitle(title, titleSize: 19.5)
+        // The system title slot reaches down, invisibly, over the UTC tab and swallows its taps: take them above it.
+        .overlay {
+            GeometryReader { g in
+                let origin = g.frame(in: .global).origin
+                Color.clear.contentShape(Rectangle())
+                    .frame(width: utcFrame.width, height: utcFrame.height)
+                    .onTapGesture { settings.selectBasis(utc: true) }
+                    .offset(x: utcFrame.minX - origin.x, y: utcFrame.minY - origin.y)
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+        }
     }
 }
 
 struct MelView: View {
-    @State private var aDays: Int?
+    @AppStorage("melADays") private var aDays: Int?  // kept across restarts, like the phone
     @State private var editingA = false
 
     var body: some View {
@@ -245,39 +263,49 @@ struct NefMoiView: View {
     }
 }
 
-/// Time-basis tabs (UTC | local), two equal halves across the top of the START card; the tap sets the basis
+/// Time-basis tabs (UTC | local), two equal halves across the top of the START card; reflecting the basis
 /// shared by MEL and NEF·MOI.
 struct BasisHeader: View {
+    @Binding var utcFrame: CGRect  // on screen, for the tap layer in DueScreen
     @EnvironmentObject private var settings: WatchSettings
 
     var body: some View {
         HStack(spacing: 0) {
-            // Shows the phone's Standard time; it is changed only in iPhone Menu → Setting (owner decision 2026-12-11).
-            seg("UTC", settings.basisIsUTC)
-            seg(settings.localLabel, !settings.basisIsUTC)
+            segment("UTC", utc: true)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { utcFrame = $0 }
+            segment(settings.localLabel, utc: false)
         }
-        .padding(3)
+        .padding(.horizontal, 3)
         .background(Color.black.opacity(0.35))
-        .font(.system(size: 11, weight: .semibold))
+        .font(.system(size: watchSize(12), weight: .semibold))
     }
 
-    private func seg(_ text: String, _ on: Bool) -> some View {
-        Text(text).lineLimit(1)
-            .foregroundStyle(on ? Color.watchSurface : Color.secondary)
-            .frame(maxWidth: .infinity, minHeight: 21)
-            .background(on ? Color.white : .clear, in: Capsule())
-            .accessibilityAddTraits(on ? .isSelected : [])
+    private func segment(_ text: String, utc: Bool) -> some View {
+        let selected = settings.basisIsUTC == utc
+        return Button {
+            settings.selectBasis(utc: utc)
+        } label: {
+            Text(text).lineLimit(1).minimumScaleFactor(0.72)
+                .foregroundStyle(selected ? Color.watchSurface : Color.white.opacity(0.78))
+                .frame(maxWidth: .infinity, minHeight: compactDue ? 21 : 24)
+                .background(selected ? Color.white : .clear, in: Capsule())
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(utc ? "UTC" : "Local time, \(text)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
 extension View {
     /// Page title in the system title slot beside the clock: same height on every page, never clipped by the corner.
     /// (watchOS keeps the system clock on screen; apps cannot hide it.)
-    func screenTitle(_ title: String) -> some View {
+    func screenTitle(_ title: String, titleSize: CGFloat = 18.5) -> some View {
         NavigationStack {
             background(Color.watchSurface.ignoresSafeArea()).toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text(title).font(.system(size: 17.5, weight: .semibold)).foregroundStyle(Color.accentOrange)
+                    Text(title).font(.system(size: watchSize(titleSize), weight: .semibold)).foregroundStyle(Color.accentOrange)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(minWidth: 60, maxWidth: 94, alignment: .leading)  // the slot centres short titles otherwise; the cap keeps it clear of the clock block
                         .offset(y: -10)  // same baseline as the system clock
@@ -299,7 +327,7 @@ struct SheetActions: View {
             SheetButton(title: secondary, prominent: false) {
                 onSecondary()
                 if secondaryDelay > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + secondaryDelay, execute: close) } else { close() }
-            }.fixedSize(horizontal: true, vertical: false)
+            }
             SheetButton(title: "SET") { onSet(); close() }
         }
         .padding(.horizontal, 6)
@@ -313,9 +341,9 @@ struct SheetButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(prominent ? Color.white : Color.accentOrange)
-                .padding(.horizontal, 12).frame(maxWidth: prominent ? .infinity : nil, minHeight: 38)
+            Text(title).font(.system(size: watchSize(15), weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .foregroundStyle(prominent ? Color.onAccentOrange : Color.accentOrange)
+                .padding(.horizontal, 7).frame(maxWidth: .infinity, minHeight: 40)
                 .background(prominent ? Color.accentOrange : Color.accentOrange.opacity(0.22), in: Capsule())
                 .contentShape(Rectangle())
         }
@@ -343,13 +371,26 @@ func plusDays(_ n: Int) -> String { "+\(n)d" }
 /// DD-MON-YYYY of the day `n` calendar days after `start`.
 func dueText(_ n: Int, _ start: CivilDate) -> String { DueDate.format(DueDate.adding(n, to: start)) }
 
+/// Reserve the same width for START and intervals so long dates cannot hide either.
+private func dateColumn(_ text: String) -> some View {
+    Text(text)
+        .font(.system(size: watchSize(15), weight: .medium).monospacedDigit())
+        .fontWidth(compactDue ? .condensed : .standard)
+        .lineLimit(1).minimumScaleFactor(0.68)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+}
+
 func dueRow(_ letter: String, _ days: String, _ date: String, daysColor: Color = .secondary) -> some View {
-    HStack {
-        Text(letter).font(.system(size: 19, weight: .bold)).foregroundStyle(Color.accentOrange).frame(width: 20, alignment: .leading)
-        Text(days).font(.system(size: 12)).foregroundStyle(daysColor)
-        Spacer()
-        Text(date).font(.system(size: 14, weight: .medium).monospacedDigit()).foregroundStyle(date == "-" ? .secondary : .primary)
+    HStack(spacing: 3) {
+        HStack(spacing: 2) {
+            Text(letter).font(.system(size: watchSize(20), weight: .bold)).foregroundStyle(Color.accentOrange)
+                .frame(width: watchSize(16), alignment: .leading)
+            Text(days).font(.system(size: watchSize(12))).foregroundStyle(daysColor)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(width: watchSize(51), alignment: .leading)
+        dateColumn(date).foregroundStyle(date == "-" ? .secondary : .primary)
     }
-    .frame(minHeight: 27)  // every A–D row the same height
-    .padding(.horizontal, 8)  // rows sit inside the pills' edge
+    .frame(height: compactDue ? watchSize(22) : watchSize(24))
+    .padding(.horizontal, compactDue ? 9 : 12)
 }

@@ -34,4 +34,15 @@ final class TimeCalcTests: XCTestCase {
         XCTAssertEqual(s.result, 2_400_000_156)
         XCTAssertEqual(TimeCalc.display(s).main, "40000002:36")
     }
+
+    /// 01:45 − 23:30: −21:45, or 2:15 when the end is on the next day.
+    func testNextDayReading() {
+        func hint(_ keys: String) -> String? {
+            TimeCalc.display(keys.reduce(TimeCalcState()) { TimeCalc.reduce($0, $1 == "-" ? .minus : $1 == "=" ? .equals : .digit($1.wholeNumberValue!)) }).nextDay
+        }
+        XCTAssertEqual(hint("145-2330="), "+24h 2:15")
+        XCTAssertNil(hint("145-2330"))
+        XCTAssertNil(hint("2330-145="))
+        XCTAssertNil(hint("0-2400="))
+    }
 }

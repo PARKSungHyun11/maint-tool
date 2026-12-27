@@ -2,4 +2,9 @@
 <resources>
     <string name="app_name">Aircraft Timer</string>
     <string name="title_activity_main">Aircraft Timer</string>
+    <string name="clock_widget_name">UTC clock</string>
+    <string name="clock_widget_description">UTC and local time</string>
+    <string name="shortcut_mel">MEL</string>
+    <string name="shortcut_moi">NEF·MOI</string>
+    <string name="shortcut_fuel">Fuel</string>
 </resources>

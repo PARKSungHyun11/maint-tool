@@ -11,7 +11,7 @@ import {
 import { parseDayCount, calcDuePair } from '../lib/core.js';
 test('corrupt saved history cannot crash rendering and valid records survive', () => {
   const valid={ts:Date.now(),expr:'1+2',result:'3'};
-  const oversized={ts:Date.now(),expr:'1'.repeat(501),result:'3'};
+  const oversized={ts:Date.now(),expr:'1'.repeat(5001),result:'3'};
   const withExtra={ts:Date.now(),expr:'2+2',result:'4',extra:'ignored'};
   assert.deepEqual(validCalcHistory([null,{}, {ts:Infinity}, {ts:1,expr:{}}, oversized, withExtra, valid]),[{ts:withExtra.ts,expr:'2+2',result:'4'},valid]);
   assert.deepEqual(validCalcHistory({}),[]);

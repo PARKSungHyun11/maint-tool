@@ -29,7 +29,19 @@ public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
             "densityUnit": call.getString("densityUnit") == "kgm3" ? "kgm3" : "gcm3",
             "fuelType": ["jeta", "jetb", "jp5"].contains(call.getString("fuelType") ?? "") ? call.getString("fuelType")! : "jeta",  // keys of FUEL_TYPES
         ]
-        DispatchQueue.main.async { self.pending = ctx; self.flush() }  // pending is only touched on main
+        DispatchQueue.main.async {
+            let defaults = UserDefaults.standard
+            let previous = defaults.string(forKey: "sync.lastBasis")
+            let basis = ctx["basis"] as? String ?? "UTC"
+            if previous != basis {
+                if previous != nil { defaults.set(UUID().uuidString, forKey: "sync.basisChange") }
+                defaults.set(basis, forKey: "sync.lastBasis")
+            }
+            var snapshot = ctx
+            snapshot["basisChange"] = defaults.string(forKey: "sync.basisChange")
+            self.pending = snapshot
+            self.flush()
+        }
         call.resolve()
     }
 
@@ -46,7 +58,17 @@ public class WatchSyncPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
         guard WCSession.isSupported(), let ctx = pending else { return }
         let s = WCSession.default
         guard s.activationState == .activated, s.isPaired, s.isWatchAppInstalled else { return }
-        if (try? s.updateApplicationContext(ctx)) != nil { pending = nil }  // keep it for the next try on failure
+        do {
+            try s.updateApplicationContext(ctx)
+            pending = nil
+        } catch {
+            // Retry only the current snapshot. A later foreground event also resends it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, let latest = self.pending, s.activationState == .activated,
+                      s.isPaired, s.isWatchAppInstalled else { return }
+                if (try? s.updateApplicationContext(latest)) != nil { self.pending = nil }
+            }
+        }
     }
 
     public func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

@@ -4,7 +4,7 @@ import {
   FLIGHT_LOG_CURRENT_KEY,
   FLIGHT_LOG_DRAFTS_KEY,
 } from "./flight-log.js";
-import { DEFAULT_CALCULATOR_SETTINGS, ONBOARDING_STORAGE_KEY, parseOnboardingState } from "./saved-state.js";
+import { calculatorSettings, ONBOARDING_STORAGE_KEY, parseOnboardingState } from "./saved-state.js";
 
 const env = globalThis.__MAINT_TOOL_CONFIG__ || {};
 const CALCULATOR_SETTINGS_KEY = "maintToolCalculatorSettingsV1";
@@ -55,6 +55,31 @@ export function readOnboardingStateSync() {
   }
 }
 
+// Keep both copies backwards compatible. Legacy copies tie at revision zero.
+let settingsRevision = 0;
+let settingsWrites = Promise.resolve();
+const calculatorSlot = {
+  async get() {
+    await settingsWrites;
+    const copies = [];
+    try { copies.push(JSON.parse((await Preferences.get({key: CALCULATOR_SETTINGS_KEY})).value)); } catch {}
+    try { copies.push(JSON.parse(localStorage.getItem(CALCULATOR_SETTINGS_KEY))); } catch {}
+    const revision = v => Number.isSafeInteger(v?.revision) && v.revision > 0 ? v.revision : 0;
+    const latest = copies.filter(v => v && typeof v === "object" && !Array.isArray(v))
+      .sort((a,b) => revision(b) - revision(a))[0];
+    settingsRevision = Math.max(settingsRevision, revision(latest));
+    return calculatorSettings(latest);
+  },
+  set(value) {
+    const write = settingsWrites.then(() => {
+      settingsRevision = Math.max(Date.now(), settingsRevision + 1);
+      return writeJson(CALCULATOR_SETTINGS_KEY, {...calculatorSettings(value), revision: settingsRevision});
+    });
+    settingsWrites = write.catch(() => {});
+    return write;
+  },
+};
+
 const jsonSlot = (key, fallback, normalize = (v) => v) => ({
   get: async () => normalize(await readJson(key, fallback)),
   set: (value) => writeJson(key, normalize(value)),
@@ -64,7 +89,7 @@ export const localStore = {
   drafts: jsonSlot(FLIGHT_LOG_DRAFTS_KEY, []),
   currentDraft: jsonSlot(FLIGHT_LOG_CURRENT_KEY, null),
   account: jsonSlot(FLIGHT_LOG_ACCOUNT_KEY, null),
-  calculatorSettings: jsonSlot(CALCULATOR_SETTINGS_KEY, DEFAULT_CALCULATOR_SETTINGS),
+  calculatorSettings: calculatorSlot,
   authMeta: jsonSlot(AUTH_META_KEY, null),
   onboarding: jsonSlot(ONBOARDING_STORAGE_KEY, null, parseOnboardingState),
 };

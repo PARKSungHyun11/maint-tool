@@ -4,10 +4,10 @@
   const media = matchMedia('(prefers-color-scheme: dark)');
   const apply = () => {
     let mode = null;
-    try { mode = localStorage.getItem('aircraftTimeTheme'); } catch {}
+    try { mode = localStorage.getItem('aircraftTimeTheme'); } catch (e) {}
     document.documentElement.dataset.theme = mode === 'dark' || (mode === 'auto' && media.matches) ? 'dark' : 'light';
   };
   apply();
-  media.addEventListener?.('change', apply);
+  if (media.addEventListener) media.addEventListener('change', apply);
   window.applyTheme = apply;
 })();

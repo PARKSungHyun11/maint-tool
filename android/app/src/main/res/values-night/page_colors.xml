@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="page_background">#161618</color>
+    <bool name="light_system_bars">false</bool>
+    <!-- Home screen clock widget -->
+    <color name="widget_surface">#2C2C2F</color>
+    <color name="widget_text">#ECECEA</color>
+    <color name="widget_muted">#AEAEB3</color>
+    <color name="widget_accent">#F0743A</color>
 </resources>

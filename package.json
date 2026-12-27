@@ -1,6 +1,7 @@
 {
   "name": "maint-tool",
-  "version": "1.0.10",
+  "version": "1.0.4",
+  "iosBuildNumber": 16,
   "private": true,
   "packageManager": "pnpm@11.22.0",
   "engines": {

@@ -7,7 +7,8 @@ import WatchCore
 @MainActor
 final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
     private let store = UserDefaults.standard
-    @Published var basisIsUTC: Bool
+    private let basis = WatchDateBasis(store: .standard)
+    @Published private(set) var basisIsUTC: Bool
     @Published var tzIdentifier: String
     @Published var tzLabel: String
     @Published var nefMoiDays: Int  // -1 = cleared on the phone (shows "-"); the phone app starts at 240 again
@@ -16,7 +17,7 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
     @Published var fuelType: String
 
     override init() {
-        basisIsUTC = (store.string(forKey: "watch.basis") ?? "UTC") != "LOCAL"
+        basisIsUTC = basis.isUTC
         tzIdentifier = store.string(forKey: "watch.tz") ?? "auto"
         tzLabel = store.string(forKey: "watch.tzLabel") ?? ""
         let days = store.object(forKey: "watch.nefMoiDays") as? Int ?? DueDate.nefMoiDefault
@@ -33,24 +34,34 @@ final class WatchSettings: NSObject, ObservableObject, WCSessionDelegate {
         tzIdentifier == "auto" ? .current : (TimeZone(identifier: tzIdentifier) ?? .current)
     }
     var basisZone: TimeZone { basisIsUTC ? TimeZone(identifier: "UTC")! : localZone }
-    /// Phone's label once synced; before that the system abbreviation, or LOCAL where it is only "GMT+9"-style.
+    /// Automatic mode follows the watch even when the phone is offline.
     var localLabel: String {
-        if !tzLabel.isEmpty { return tzLabel }
+        if tzIdentifier != "auto", !tzLabel.isEmpty { return tzLabel }
+        if localZone.identifier == "Asia/Seoul" { return "KST" }
         let a = localZone.abbreviation() ?? ""
         return a.isEmpty || (a.hasPrefix("GMT") && a != "GMT") ? "LOCAL" : a
     }
 
 
+    func selectBasis(utc: Bool) {
+        basis.select(utc: utc)
+        basisIsUTC = basis.isUTC
+    }
+
     func apply(_ c: [String: Any]) {
-        // The watch always follows the phone's Standard time setting.
-        if let b = c["basis"] as? String, b == "UTC" || b == "LOCAL" { basisIsUTC = b != "LOCAL"; store.set(b, forKey: "watch.basis") }
-        // The label belongs to the zone: drop both if the iPhone sent a zone this watch does not know.
+        if let b = c["basis"] as? String {
+            basis.receive(b, change: c["basisChange"] as? String)
+            if basisIsUTC != basis.isUTC { basisIsUTC = basis.isUTC }
+        }
+        // Accept a label only together with its matching manual zone.
         if let t = c["tz"] as? String {
             if t == "auto" || TimeZone(identifier: t) != nil {
                 tzIdentifier = t; store.set(t, forKey: "watch.tz")
-                if let l = c["tzLabel"] as? String, l.count <= 12 { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
+                let label = c["tzLabel"] as? String ?? ""
+                tzLabel = t != "auto" && label.count <= 12 ? label : ""
+                store.set(tzLabel, forKey: "watch.tzLabel")
             }
-        } else if let l = c["tzLabel"] as? String, l.count <= 12 { tzLabel = l; store.set(l, forKey: "watch.tzLabel") }
+        }
         if let u = c["densityUnit"] as? String, u == "gcm3" || u == "kgm3" { densityKgm3 = u == "kgm3"; store.set(u, forKey: "watch.densityUnit") }
         if let f = c["fuelType"] as? String, Fuel.types[f] != nil { fuelType = f; store.set(f, forKey: "watch.fuelType") }
         if let d = c["nefMoiDays"] as? Int, (-1...9999).contains(d) { nefMoiDays = d; store.set(d, forKey: "watch.nefMoiDays") }

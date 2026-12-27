@@ -11,6 +11,7 @@ const webAssets = [
   "manifest.json",
   "privacy.html",
   "support.html",
+  "support-ko.html",
   "terms.html",
   "legal.css",
   "sw.js",
@@ -75,7 +76,7 @@ await Promise.all(webAssets.map(async (asset) => {
 
 const version = createHash("sha256").update(await readFile("app.js")).update(configSource)
   .update(await readFile("boot.js")).update(await readFile("theme.js")).update(await readFile("sw.js")).update(await readFile("index.html"))
-  .update(await readFile("privacy.html")).update(await readFile("support.html"))
+  .update(await readFile("privacy.html")).update(await readFile("support.html")).update(await readFile("support-ko.html"))
   .update(await readFile("terms.html")).update(await readFile("legal.css"))
   .update(await readFile("scripts/security-policy.mjs"))
   .update(await readFile("manifest.json")).update(await readFile("_headers"))
@@ -96,7 +97,7 @@ await writeFile(
 
 // HTTP headers do not protect bundled WKWebView pages; carry the same policy in HTML.
 const htmlPolicy = htmlSecurityPolicy([]);  // no network: the app talks to no server
-for (const name of ['index.html', 'privacy.html', 'support.html', 'terms.html']) {
+for (const name of ['index.html', 'privacy.html', 'support.html', 'support-ko.html', 'terms.html']) {
   const path = `dist/${name}`;
   const html = await readFile(path, 'utf8');
   const pagePolicy = name === "index.html" ? htmlPolicy : "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";

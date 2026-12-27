@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UTC and device-local time. Sizes in dp so a large system font cannot push the clock out of the widget.
+     The date is numeric because TextClock would write month names in the device language. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/clock_widget_background"
+    android:baselineAligned="false"
+    android:orientation="horizontal"
+    android:padding="8dp"
+    tools:ignore="HardcodedText,SpUsage,UnusedAttribute">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="UTC"
+            android:textColor="@color/widget_accent"
+            android:textSize="11dp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="44dp"
+            android:autoSizeMinTextSize="14dp"
+            android:autoSizeTextType="uniform"
+            android:format12Hour="HH:mm"
+            android:format24Hour="HH:mm"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="22dp"
+            android:textStyle="bold"
+            android:timeZone="UTC" />
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:format12Hour="yyyy-MM-dd"
+            android:format24Hour="yyyy-MM-dd"
+            android:maxLines="1"
+            android:textColor="@color/widget_muted"
+            android:textSize="11dp"
+            android:timeZone="UTC" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="LOCAL"
+            android:textColor="@color/widget_muted"
+            android:textSize="11dp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:autoSizeMaxTextSize="44dp"
+            android:autoSizeMinTextSize="14dp"
+            android:autoSizeTextType="uniform"
+            android:format12Hour="HH:mm"
+            android:format24Hour="HH:mm"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_text"
+            android:textSize="22dp"
+            android:textStyle="bold" />
+
+        <TextClock
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:format12Hour="yyyy-MM-dd"
+            android:format24Hour="yyyy-MM-dd"
+            android:maxLines="1"
+            android:textColor="@color/widget_muted"
+            android:textSize="11dp" />
+    </LinearLayout>
+</LinearLayout>

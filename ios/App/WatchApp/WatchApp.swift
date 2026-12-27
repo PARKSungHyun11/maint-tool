@@ -1,21 +1,34 @@
 import SwiftUI
+import WatchKit
 import WatchCore
+
+/// The 40 mm SE is the baseline for all watch typography.
+func watchSize(_ base: CGFloat) -> CGFloat {
+    base * WatchTypeScale.factor(width: WKInterfaceDevice.current().screenBounds.width)
+}
 
 @main
 struct AircraftTimerWatchApp: App {
     @StateObject private var settings = WatchSettings()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var launching = true
-    @State private var page = 0
+    #if DEBUG && targetEnvironment(simulator)
+    @State private var page = min(3, max(0, Int(ProcessInfo.processInfo.environment["TIMER_PREVIEW_PAGE"] ?? "0") ?? 0))
+    #else
+    @AppStorage("lastPage") private var page = 0 // reopen on the last page used
+    #endif
+
     var body: some Scene {
         WindowGroup {
             TabView(selection: $page) {
+                // Native paging alone owns horizontal swipes and stops at both ends.
                 TimeView().tag(0)
                 MelView().tag(1)
                 NefMoiView().tag(2)
                 FuelView(isActive: page == 3).tag(3)
             }
             .tabViewStyle(.page)
+            .contentShape(Rectangle())
             .overlay(alignment: .topTrailing) { ClockBlock() }
             .overlay {
                 if launching && !reduceMotion {
@@ -48,7 +61,9 @@ struct ClockBlock: View {
 
 extension Color {
     static let watchSurface = Color(white: 0.025)
+    // Same approved bright orange as the phone (--accent-ink).
     static let accentOrange = Color(red: 0xE8 / 255, green: 0x64 / 255, blue: 0x2A / 255)
+    static let onAccentOrange = Color(red: 0x24 / 255, green: 0x24 / 255, blue: 0x26 / 255)
     static let keyGray = Color(white: 0.2)
     /// Same red as the phone dark theme (--danger #FF6B6B): one red across the app.
     static let danger = Color(red: 0xFF / 255, green: 0x6B / 255, blue: 0x6B / 255)

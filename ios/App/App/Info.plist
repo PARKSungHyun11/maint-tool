@@ -41,13 +41,43 @@
     <key>UISupportedInterfaceOrientations</key>
     <array>
       <string>UIInterfaceOrientationPortrait</string>
+      <string>UIInterfaceOrientationLandscapeLeft</string>
+      <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array>
       <string>UIInterfaceOrientationPortrait</string>
+      <string>UIInterfaceOrientationPortraitUpsideDown</string>
+      <string>UIInterfaceOrientationLandscapeLeft</string>
+      <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <key>UIRequiresFullScreen</key>
-    <true/>
+    <key>UIApplicationShortcutItems</key>
+    <array>
+      <dict>
+        <key>UIApplicationShortcutItemType</key>
+        <string>mel</string>
+        <key>UIApplicationShortcutItemTitle</key>
+        <string>MEL</string>
+        <key>UIApplicationShortcutItemIconSymbolName</key>
+        <string>book</string>
+      </dict>
+      <dict>
+        <key>UIApplicationShortcutItemType</key>
+        <string>moi</string>
+        <key>UIApplicationShortcutItemTitle</key>
+        <string>NEF·MOI</string>
+        <key>UIApplicationShortcutItemIconSymbolName</key>
+        <string>calendar</string>
+      </dict>
+      <dict>
+        <key>UIApplicationShortcutItemType</key>
+        <string>fuel</string>
+        <key>UIApplicationShortcutItemTitle</key>
+        <string>Fuel</string>
+        <key>UIApplicationShortcutItemIconSymbolName</key>
+        <string>fuelpump</string>
+      </dict>
+    </array>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>UIViewControllerBasedStatusBarAppearance</key>

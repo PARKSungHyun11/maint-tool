@@ -19,3 +19,12 @@ test('native bundled startup never registers the PWA service worker',()=>{
  vm.runInNewContext(readFileSync(new URL('../boot.js',import.meta.url),'utf8'),context);
  assert.equal(registrations,0);
 });
+
+test('an outdated Android WebView is told what to update instead of hanging on the logo',()=>{
+ const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+ for(const name of ['boot.js','theme.js']) assert.doesNotMatch(read(name),/\?\.|\?\?|catch\s*\{/,name);
+ const status={textContent:''},button={hidden:true,addEventListener(){}};let scripts=0;
+ const context={setTimeout:()=>1,clearTimeout(){},window:{CSS:{supports:()=>false},addEventListener(){}},navigator:{},location:{reload(){}},document:{getElementById:()=>({querySelector:s=>s==='button'?button:s==='[role="status"]'?status:{dataset:{}}}),querySelector:()=>({dataset:{appSrc:'app.js'}}),createElement:()=>({}),head:{appendChild(){scripts++}}}};
+ vm.runInNewContext(read('boot.js'),context);
+ assert.match(status.textContent,/Android System WebView/);assert.equal(scripts,0);
+});

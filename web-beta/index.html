@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aircraft Timer · Android beta</title>
+<meta name="description" content="Join the Aircraft Timer Android test in two steps.">
+<meta property="og:title" content="Aircraft Timer · Android 테스트">
+<meta property="og:description" content="2단계면 끝나요. Android 휴대폰에서 열어 주세요.">
+<meta property="og:image" content="https://beta.actime.pages.dev/icon.png">
+<link rel="icon" href="icon.png">
+<style>
+  @font-face{font-family:"League Spartan";font-weight:100 900;font-display:swap;src:url(league-spartan.woff2) format("woff2")}
+  :root{--bg:#F4F4F2;--card:#fff;--ink:#2B2B2E;--muted:#66666A;--accent:#C64C1A;--line:#E4E4E1}
+  @media (prefers-color-scheme:dark){:root{--bg:#161618;--card:#2C2C2F;--ink:#ECECEA;--muted:#AEAEB3;--line:#404044}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"League Spartan",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;word-break:keep-all}
+  main{max-width:440px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px 24px}
+  header{display:flex;align-items:center;gap:10px;margin-bottom:18px;font-weight:700;font-size:16px}
+  header img{width:36px;height:36px;border-radius:9px}
+  #count{margin-left:auto;color:var(--ink);font-size:17px}
+  h1{font-size:26px;line-height:1.25;margin:0 0 8px}
+  #lead{margin:0 0 16px;font-size:16px;line-height:1.5;color:var(--muted);white-space:pre-line}
+  figure{margin:0 0 12px;background:var(--card);border-radius:16px;padding:12px 14px}
+  figcaption{font-size:16px;font-weight:700;line-height:1.4;margin-bottom:8px}
+  figure img{display:block;width:100%;border-radius:10px;border:1px solid var(--line)}
+  #foot{font-size:14px;line-height:1.5;color:var(--muted);margin:14px 0 0;white-space:pre-line}
+  .cta{position:sticky;bottom:0;padding:22px 20px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 22px)}
+  .btn{display:flex;align-items:center;justify-content:center;width:100%;max-width:400px;min-height:56px;margin:0 auto;border:0;border-radius:15px;background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:18px;text-decoration:none;text-align:center;cursor:pointer}
+  .btn.ghost{background:none;color:var(--muted);min-height:46px;font-size:15px;text-decoration:underline}
+  body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+  main{width:100%;flex:1;overflow-wrap:anywhere}
+  #support{display:block;text-align:center;color:var(--muted);padding:14px 0;font-size:15px}
+  @media(min-width:700px) and (min-aspect-ratio:1/1){
+    main{max-width:860px}
+    #pics{display:flex;gap:12px}
+    figure{flex:1;min-width:0}
+  }
+  @media(max-height:480px){.cta{position:static}}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt="">Aircraft Timer<span id="count"></span></header>
+  <div aria-live="polite"><h1 id="title"></h1><p id="lead"></p></div>
+  <div id="pics"></div>
+  <p id="foot"></p>
+  <a id="support" href="mailto:msha9163@gmail.com?subject=Aircraft%20Timer%20Android%20beta"></a>
+</main>
+<div class="cta"><a class="btn" id="go" href="#"></a><button class="btn ghost" id="alt" type="button"></button></div>
+<script>
+(() => {
+  const ua = navigator.userAgent, android = /android/i.test(ua), ios = /iphone|ipad|ipod/i.test(ua);
+  const ko = /^ko\b/i.test(navigator.language || "");
+  const L = (k, e) => ko ? k : e;
+  if (ko) document.documentElement.lang = "ko";
+  const PLAY = "https://play.google.com/store/apps/details?id=com.parksunghyun.aircrafttimer";
+  const GROUP = "https://groups.google.com/g/aircraft-timer-testers";
+  const chooseAccount = url => "https://accounts.google.com/AccountChooser?continue=" + encodeURIComponent(url);
+  const JOIN = chooseAccount(GROUP);
+  const OPTIN = chooseAccount("https://play.google.com/apps/testing/com.parksunghyun.aircrafttimer");
+  const here = "https://beta.actime.pages.dev/";
+  const inApp = android && /KAKAOTALK|NAVER\(|DaumApps|Instagram|FBAN|FBAV|\bLine\/|; wv\)/i.test(ua);
+  const chrome = "intent://beta.actime.pages.dev/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="
+    + encodeURIComponent(here + "#browser") + ";end";
+  const participation = L("14일간 테스트 참여를 유지하고 앱을 사용해 주세요.", "Stay enrolled for 14 days and try the app.");
+  const views = {
+    browser: {
+      title: L("외부 브라우저에서 열어 주세요", "Open in your browser"),
+      lead: L("앱 메뉴에서 ‘기본 브라우저로 열기’를 선택하거나 아래 주소를 복사해 브라우저에 붙여 넣으세요.",
+              "Choose Open in browser from the app menu or copy this address into your browser.") + "\n" + here,
+      go: [L("Chrome에서 열기", "Open in Chrome"), chrome]
+    },
+    ios: {
+      title: L("Android 전용 테스트입니다", "This test is for Android"),
+      go: [L("iPhone용 앱 보기", "View the iPhone app"), "https://apps.apple.com/app/id6844499552"]
+    },
+    pc: {title: L("Android 휴대폰에서 열어 주세요", "Open on your Android phone"), lead: here},
+    join: {
+      n: "1/2", title: L("그룹 참여", "Join the group"),
+      lead: L("Play 스토어 계정으로 Aircraft Timer Testers에 가입한 뒤 이 탭으로 돌아오세요.",
+              "Join Aircraft Timer Testers with your Play Store account, then return to this tab."),
+      pics: [
+        ["step1.jpg", L("① 그룹 참여 누르기", "1. Tap Join group")],
+        ["step1b.jpg", L("② 확인 창에서 그룹 참여 누르기", "2. Confirm with Join group")]
+      ],
+      go: [L("Google 그룹 열기", "Open Google Groups"), JOIN],
+      alt: [L("그룹 가입을 확인했어요 · 다음", "I’ve joined · Next"), "install"]
+    },
+    install: {
+      n: "2/2", title: L("테스터 참여 및 설치", "Join the test and install"),
+      lead: L("그룹에 가입한 계정을 선택하세요.", "Choose the account you used to join the group.") + "\n" + participation,
+      pics: [
+        ["step2.jpg", L("① 테스터 되기", "1. Become a tester")],
+        ["step2b.jpg", L("② Google Play에서 다운로드", "2. Download on Google Play")],
+        ["step3.jpg", L("③ 설치", "3. Install")]
+      ],
+      go: [L("테스트 참여하기", "Join the test"), OPTIN],
+      alt: [L("App not available · 설치 도움말", "Trouble joining or installing?"), "fix"]
+    },
+    fix: {
+      title: L("참여 및 설치 도움말", "Help joining the test"),
+      lead: L("‘App not available’ 화면 오른쪽 위 계정이 그룹에 가입한 계정과 같은지 확인하세요. 계정이 다르면 아래에서 다시 선택하세요.",
+              "If you see “App not available”, check your group membership and use the same Google account in your browser and the Play Store."),
+      foot: L("방금 가입했다면 잠시 후 다시 시도하세요.", "If you just joined, wait a few minutes and try again."),
+      go: [L("계정 다시 선택하기", "Retry joining the test"), OPTIN],
+      alt: [L("그룹 참여로 돌아가기", "Back to group signup"), "join"]
+    },
+    done: {
+      title: L("참여해 주셔서 감사합니다", "Thank you for joining"),
+      lead: participation,
+      go: [L("Play 스토어에서 보기", "View on Google Play"), PLAY],
+      alt: [L("처음부터 다시", "Start over"), "join"]
+    }
+  };
+
+  const $ = id => document.getElementById(id);
+  const support = $("support");
+  support.textContent = L("테스트 문의 · 의견 보내기", "Contact us or send feedback");
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "btn ghost";
+  confirm.textContent = L("설치했어요", "I’ve installed the app");
+  support.before(confirm);
+  confirm.onclick = () => show("done");
+
+  function show(name) {
+    const v = views[name];
+    $("count").textContent = v.n || "";
+    $("title").textContent = v.title;
+    $("lead").textContent = v.lead || "";
+    $("foot").textContent = v.foot || "";
+    $("pics").replaceChildren(...(v.pics || []).map(([src, text]) => {
+      const figure = document.createElement("figure");
+      const caption = document.createElement("figcaption");
+      caption.textContent = text;
+      const image = new Image();
+      image.src = src;
+      image.alt = "";
+      figure.append(caption, image);
+      return figure;
+    }));
+    const go = $("go");
+    go.hidden = !v.go;
+    if (v.go) {
+      [go.textContent, go.href] = v.go;
+      go.target = [JOIN, OPTIN].includes(v.go[1]) ? "_blank" : "_self";
+      go.rel = "noopener";
+    }
+    confirm.hidden = name !== "install";
+    const alt = $("alt");
+    alt.textContent = v.alt?.[0] || "";
+    // Opening a Google tab does not confirm membership.
+    alt.hidden = !v.alt || name === "join";
+    go.onclick = name === "join" ? () => {
+      alt.hidden = false;
+    } : null;
+    alt.onclick = v.alt ? () => show(v.alt[1]) : null;
+    scrollTo(0, 0);
+  }
+
+  if (inApp) return show("browser");
+  if (ios) return show("ios");
+  if (!android) return show("pc");
+  // Shared links must start at group verification, even after an earlier failed attempt.
+  show("join");
+})();
+</script>
+</body>
+</html>

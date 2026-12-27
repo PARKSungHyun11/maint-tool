@@ -347,7 +347,7 @@ import { FUEL_TYPES, fuelInRange, fuelDensityFields as fdf } from "../lib/core.j
 test("fuel spec ranges flag values outside the selected fuel", () => {
   assert.equal(fuelInRange(0.800, "jeta"), true);
   assert.equal(fuelInRange(0.775, "jeta"), true);
-  assert.equal(fuelInRange(0.7749, "jeta"), true);   // shown as 0.775
+  assert.equal(fuelInRange(0.7749, "jeta"), false);
   assert.equal(fuelInRange(0.774, "jeta"), false);
   assert.equal(fuelInRange(0.841, "jeta"), false);
   assert.equal(fuelInRange(0.760, "jetb"), true);
@@ -413,4 +413,14 @@ test("NORMAL calculator precedence with units and %", async () => {
   assert.equal(r([L(10), O("+"), P(0.5), O("×"), S(2)]), "20inch");
   assert.equal(r([T(2, 0), O("+"), P(0.5), O("×"), S(2)]), "4hour 00min");
   assert.equal(r([P(0.1), O("×"), S(2)]), "0.2");
+});
+
+test("fuel status uses the original reading across unit changes and all limits", () => {
+  for (const [type, {min,max}] of Object.entries(FUEL_TYPES)) {
+    for (const [k, inside] of [[min*1000-0.1,false],[min*1000,true],[max*1000,true],[max*1000+0.1,false]]) {
+      for (const display of ["kgm3","gcm3"]) {
+        assert.equal(fuelInRange(fdf(String(k),"kgm3",display).density,type),inside);
+      }
+    }
+  }
 });

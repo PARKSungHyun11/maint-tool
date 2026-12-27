@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon long-press. The page reads the URL through @capacitor/app (app.jsx openShortcut); no intent filter accepts it from outside. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="mel"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_mel"
+        android:shortcutShortLabel="@string/shortcut_mel">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aircrafttimer://mel"
+            android:targetClass="com.parksunghyun.aircrafttimer.MainActivity"
+            android:targetPackage="com.parksunghyun.aircrafttimer" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="moi"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_moi"
+        android:shortcutShortLabel="@string/shortcut_moi">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aircrafttimer://moi"
+            android:targetClass="com.parksunghyun.aircrafttimer.MainActivity"
+            android:targetPackage="com.parksunghyun.aircrafttimer" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="fuel"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_fuel"
+        android:shortcutShortLabel="@string/shortcut_fuel">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="aircrafttimer://fuel"
+            android:targetClass="com.parksunghyun.aircrafttimer.MainActivity"
+            android:targetPackage="com.parksunghyun.aircrafttimer" />
+    </shortcut>
+</shortcuts>
